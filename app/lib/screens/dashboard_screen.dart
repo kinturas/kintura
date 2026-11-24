@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../beta_notice.dart';
 import '../common.dart';
+import '../notifications/activity_notifier.dart';
 import '../session.dart';
 import 'activity_screen.dart';
 import 'calendar_screen.dart';
@@ -111,6 +112,13 @@ class DashboardScreen extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                 sliver: SliverToBoxAdapter(child: InvitationCards()),
               ),
+            if (activityNotifier case final notifier?)
+              SliverToBoxAdapter(
+                child: ValueListenableBuilder(
+                  valueListenable: notifier.offerToTurnOn,
+                  builder: (context, offer, _) => offer ? NotificationOffer(notifier) : const SizedBox.shrink(),
+                ),
+              ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               sliver: SliverToBoxAdapter(
@@ -134,6 +142,64 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Offers to turn notifications on, where the browser asks only after a tap; they are
+/// on by default everywhere else.
+class NotificationOffer extends StatelessWidget {
+  const NotificationOffer(this.notifier, {super.key});
+
+  final ActivityNotifier notifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Card(
+        key: const Key('notification-offer'),
+        elevation: 0,
+        color: scheme.secondaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.notifications_active_outlined, color: scheme.onSecondaryContainer),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Benachrichtigungen einschalten? Dann sagt Kintura Bescheid, wenn es Neues oder eine Nachricht gibt.',
+                      style: TextStyle(color: scheme.onSecondaryContainer),
+                    ),
+                  ),
+                ],
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  children: [
+                    TextButton(
+                      key: const Key('notification-offer-no'),
+                      onPressed: () => notifier.answerOffer(turnOn: false),
+                      child: const Text('Nicht jetzt'),
+                    ),
+                    TextButton(
+                      key: const Key('notification-offer-yes'),
+                      onPressed: () => notifier.answerOffer(turnOn: true),
+                      child: const Text('Einschalten'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

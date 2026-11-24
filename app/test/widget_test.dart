@@ -1371,7 +1371,7 @@ void main() {
     testWidgets('stehen in der gewünschten Reihenfolge nach dem Kreis-Profil', (tester) async {
       final backend = FakeBackend();
       final session = AppSession(api: ApiClient(client: backend.client, baseUrl: 'http://test'), tokens: MemoryTokens());
-      activityNotifier = ActivityNotifier(session: session, notifications: _SomeNotifications());
+      activityNotifier = ActivityNotifier(session: session, notifications: _SomeNotifications(), onByDefault: false);
       addTearDown(() => activityNotifier = null);
       await open(tester);
       double top(String text) => tester.getTopLeft(find.text(text).first).dy;
@@ -6508,6 +6508,9 @@ class _SomeNotifications implements SystemNotifications {
 
   @override
   Future<bool> requestPermission() async => true;
+
+  @override
+  Future<bool> canAskWithoutTap() async => true;
 
   @override
   Future<void> show({required int id, required String title, required String body, String payload = ''}) async {}

@@ -16,6 +16,10 @@ abstract class SystemNotifications {
   /// as browsers refuse it otherwise. Returns whether they may be shown.
   Future<bool> requestPermission();
 
+  /// Whether [requestPermission] works now, without a tap of the user right before: not
+  /// in a browser that has not asked yet.
+  Future<bool> canAskWithoutTap();
+
   /// Whether they may be shown, without asking.
   Future<bool> allowed();
 

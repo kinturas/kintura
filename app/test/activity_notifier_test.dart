@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,7 @@ import 'package:kintura/notifications/system_notifications.dart';
 import 'package:kintura/session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'widget_test.dart' show FakeBackend, MemoryTokens;
+import 'widget_test.dart' show FakeBackend, MemoryTokens, disposeApp, pumpApp;
 
 class _FakeNotifications implements SystemNotifications {
   bool permitted = true;
@@ -27,6 +28,12 @@ class _FakeNotifications implements SystemNotifications {
 
   @override
   Future<bool> requestPermission() async => permitted;
+
+  /// False as in a browser that has not asked yet.
+  bool canAsk = true;
+
+  @override
+  Future<bool> canAskWithoutTap() async => canAsk;
 
   @override
   Future<void> show({required int id, required String title, required String body, String payload = ''}) async =>
@@ -54,6 +61,96 @@ Map<String, Object?> _entry(String id, {bool own = false, bool isNew = true, Str
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
 
+  testWidgets('im Browser bietet das Dashboard an, sie einzuschalten', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final backend = FakeBackend();
+    final session = AppSession(api: ApiClient(client: backend.client, baseUrl: 'http://test'), tokens: MemoryTokens()..token = 't1');
+    final notifications = _FakeNotifications()..canAsk = false;
+    final notifier = activityNotifier = ActivityNotifier(session: session, notifications: notifications);
+    addTearDown(() => activityNotifier = null);
+    await notifier.start();
+    addTearDown(notifier.dispose);
+    await pumpApp(tester, backend, MemoryTokens()..token = 't1');
+    await session.start();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notification-offer')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('notification-offer-yes')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(notifier.enabled.value, isTrue);
+    expect(find.byKey(const Key('notification-offer')), findsNothing);
+    await disposeApp(tester);
+  });
+
+  group('standardmäßig an', () {
+    Future<(ActivityNotifier, _FakeNotifications)> startDefault(
+      WidgetTester tester, {
+      Map<String, Object> prefs = const {},
+      bool permitted = true,
+      bool canAsk = true,
+    }) async {
+      SharedPreferences.setMockInitialValues(prefs);
+      final backend = FakeBackend();
+      final session = AppSession(
+        api: ApiClient(client: backend.client, baseUrl: 'http://test'),
+        tokens: MemoryTokens()..token = 't1',
+      );
+      await session.start();
+      final notifications = _FakeNotifications()
+        ..permitted = permitted
+        ..canAsk = canAsk;
+      final notifier = ActivityNotifier(session: session, notifications: notifications);
+      await notifier.start();
+      addTearDown(notifier.dispose);
+      await tester.pump(const Duration(seconds: 2));
+      return (notifier, notifications);
+    }
+
+    Future<bool?> stored() async => (await SharedPreferences.getInstance()).getBool('activity_notifications');
+
+    testWidgets('ohne eigene Wahl gehen sie nach dem Anmelden an', (tester) async {
+      final (notifier, _) = await startDefault(tester);
+      expect(notifier.enabled.value, isTrue);
+      expect(await stored(), isTrue);
+      expect(notifier.offerToTurnOn.value, isFalse);
+    });
+
+    testWidgets('ausgeschaltet bleibt aus', (tester) async {
+      final (notifier, _) = await startDefault(tester, prefs: {'activity_notifications': false});
+      expect(notifier.enabled.value, isFalse);
+      expect(notifier.offerToTurnOn.value, isFalse);
+    });
+
+    testWidgets('verbietet das System sie, gilt das als Wahl und es fragt nicht wieder', (tester) async {
+      final (notifier, _) = await startDefault(tester, permitted: false);
+      expect(notifier.enabled.value, isFalse);
+      expect(await stored(), isFalse);
+    });
+
+    testWidgets('im Browser erst nach einem Tipp: das Angebot schaltet ein oder lässt aus', (tester) async {
+      final (notifier, _) = await startDefault(tester, canAsk: false);
+      expect(notifier.enabled.value, isFalse);
+      expect(notifier.offerToTurnOn.value, isTrue);
+      await notifier.answerOffer(turnOn: true);
+      await tester.pump(const Duration(seconds: 2));
+      expect(notifier.enabled.value, isTrue);
+      expect(notifier.offerToTurnOn.value, isFalse);
+      expect(await stored(), isTrue);
+    });
+
+    testWidgets('„Nicht jetzt“ lässt sie aus, auch beim nächsten Start', (tester) async {
+      final (notifier, _) = await startDefault(tester, canAsk: false);
+      await notifier.answerOffer(turnOn: false);
+      await tester.pump(const Duration(seconds: 2));
+      expect(notifier.enabled.value, isFalse);
+      expect(await stored(), isFalse);
+      notifier.dispose();
+      final (again, _) = await startDefault(tester, prefs: {'activity_notifications': false}, canAsk: false);
+      expect(again.offerToTurnOn.value, isFalse);
+    });
+  });
+
   group('Benachrichtigungen für Aktuelles', () {
     late FakeBackend backend;
     late AppSession session;
@@ -63,10 +160,13 @@ void main() {
     Future<void> start(WidgetTester tester, {bool enabledBefore = false}) async {
       SharedPreferences.setMockInitialValues({if (enabledBefore) 'activity_notifications': true});
       backend = FakeBackend()..activities = [_entry('a0')];
-      session = AppSession(api: ApiClient(client: backend.client, baseUrl: 'http://test'), tokens: MemoryTokens()..token = 't1');
+      session = AppSession(
+        api: ApiClient(client: backend.client, baseUrl: 'http://test'),
+        tokens: MemoryTokens()..token = 't1',
+      );
       await session.start();
       notifications = _FakeNotifications();
-      notifier = ActivityNotifier(session: session, notifications: notifications);
+      notifier = ActivityNotifier(session: session, notifications: notifications, onByDefault: false);
       await notifier.start();
       addTearDown(notifier.dispose);
       await tester.pump(const Duration(seconds: 2));
@@ -82,24 +182,30 @@ void main() {
 
     testWidgets('melden neue Nachrichten anderer, nicht eigene und nicht schon gelesene', (tester) async {
       await start(tester, enabledBefore: true);
-      Map<String, Object?> chat(String id, String name, String body, {bool own = false, int unread = 1, String kind = 'group'}) =>
-          {
-            'id': id,
-            'family_id': 'f1',
-            'kind': kind,
-            'name': name,
-            'unread': unread,
-            'archived': false,
-            'last_message': {
-              'body': body,
-              'created_at': DateTime.utc(2026, 11, 24, 10, _minute++).toIso8601String(),
-              'sender_name': own ? 'Anna' : 'Ben',
-              'own': own,
-              'deleted': false,
-              'photos': 0,
-              'documents': 0,
-            },
-          };
+      Map<String, Object?> chat(
+        String id,
+        String name,
+        String body, {
+        bool own = false,
+        int unread = 1,
+        String kind = 'group',
+      }) => {
+        'id': id,
+        'family_id': 'f1',
+        'kind': kind,
+        'name': name,
+        'unread': unread,
+        'archived': false,
+        'last_message': {
+          'body': body,
+          'created_at': DateTime.utc(2026, 11, 24, 10, _minute++).toIso8601String(),
+          'sender_name': own ? 'Anna' : 'Ben',
+          'own': own,
+          'deleted': false,
+          'photos': 0,
+          'documents': 0,
+        },
+      };
       backend.chats = [chat('c1', 'Urlaub', 'Vorher')];
       session.live.emit(const LiveEvent('f1', 'messages'));
       await tester.pump(const Duration(seconds: 2));
@@ -173,7 +279,9 @@ void main() {
       setUp(() {
         calls = [];
         opened = false;
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+          call,
+        ) async {
           calls.add(call.method);
           return switch (call.method) {
             'available' => true,
@@ -192,10 +300,18 @@ void main() {
         backend = FakeBackend()
           ..activities = [_entry('a0')]
           ..pushServer = server;
-        session = AppSession(api: ApiClient(client: backend.client, baseUrl: 'http://test'), tokens: MemoryTokens()..token = 't1');
+        session = AppSession(
+          api: ApiClient(client: backend.client, baseUrl: 'http://test'),
+          tokens: MemoryTokens()..token = 't1',
+        );
         await session.start();
         notifications = _FakeNotifications();
-        notifier = ActivityNotifier(session: session, notifications: notifications, push: PushMessaging());
+        notifier = ActivityNotifier(
+          session: session,
+          notifications: notifications,
+          push: PushMessaging(),
+          onByDefault: false,
+        );
         await notifier.start();
         addTearDown(notifier.dispose);
         await tester.pump(const Duration(seconds: 2));
@@ -238,9 +354,18 @@ void main() {
         var opens = 0;
         SharedPreferences.setMockInitialValues({});
         backend = FakeBackend();
-        session = AppSession(api: ApiClient(client: backend.client, baseUrl: 'http://test'), tokens: MemoryTokens()..token = 't1');
+        session = AppSession(
+          api: ApiClient(client: backend.client, baseUrl: 'http://test'),
+          tokens: MemoryTokens()..token = 't1',
+        );
         await session.start();
-        notifier = ActivityNotifier(session: session, notifications: _FakeNotifications(), push: PushMessaging(), onOpen: (_) => opens++);
+        notifier = ActivityNotifier(
+          session: session,
+          notifications: _FakeNotifications(),
+          push: PushMessaging(),
+          onOpen: (_) => opens++,
+          onByDefault: false,
+        );
         await notifier.start();
         addTearDown(notifier.dispose);
         // The frame after signing in.

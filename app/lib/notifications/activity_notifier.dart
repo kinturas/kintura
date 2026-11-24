@@ -22,10 +22,27 @@ ActivityNotifier? activityNotifier;
 /// On Android with Firebase, and a server that sends, the server sends push messages
 /// instead, which also come while the app is closed; then this shows none itself.
 class ActivityNotifier {
-  ActivityNotifier({required this.session, SystemNotifications? notifications, this.push, this.onOpen})
-    : notifications = notifications ?? SystemNotifications();
+  ActivityNotifier({
+    required this.session,
+    SystemNotifications? notifications,
+    this.push,
+    this.onOpen,
+    bool? onByDefault,
+  }) : onByDefault = onByDefault ?? true,
+       notifications = notifications ?? SystemNotifications();
 
   final AppSession session;
+
+  /// On until the user turns them off, rather than off until turned on, on every
+  /// platform: a family app is expected to tell of what is new. The system asks once.
+  final bool onByDefault;
+
+  /// Nothing chosen on this device yet: turned on once someone is signed in.
+  bool _turnOnWhenSignedIn = false;
+
+  /// True while they would be on by default, but the browser asks only after a tap:
+  /// the dashboard shows a hint to turn them on, see [answerOffer].
+  final offerToTurnOn = ValueNotifier(false);
   final SystemNotifications notifications;
 
   /// Push messages, where there are; see [PushMessaging].
@@ -82,7 +99,9 @@ class ActivityNotifier {
     }
     try {
       final prefs = await SharedPreferences.getInstance();
-      enabled.value = (prefs.getBool(_key) ?? false) && await notifications.allowed();
+      final chosen = prefs.getBool(_key);
+      _turnOnWhenSignedIn = chosen == null && onByDefault && notifications.supported;
+      enabled.value = (chosen ?? false) && await notifications.allowed();
     } catch (_) {
       // Without storage they stay off.
     }
@@ -119,6 +138,33 @@ class ActivityNotifier {
     return on;
   }
 
+  /// Turns them on as [onByDefault] has it. If the system may not show them, that is
+  /// kept as the choice, so that it does not ask again at every start.
+  Future<void> _turnOnByDefault() async {
+    // A browser asks only right after a tap: the dashboard offers to turn them on.
+    if (!await notifications.canAskWithoutTap()) {
+      offerToTurnOn.value = true;
+      return;
+    }
+    if (await setEnabled(true)) return;
+    await _keepOff();
+  }
+
+  /// Answers the offer of [offerToTurnOn]: on, asked from the tap; or off, as a choice.
+  Future<void> answerOffer({required bool turnOn}) async {
+    offerToTurnOn.value = false;
+    if (turnOn && await setEnabled(true)) return;
+    await _keepOff();
+  }
+
+  Future<void> _keepOff() async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_key, false);
+    } catch (_) {
+      // Then it asks again next time.
+    }
+  }
+
   void _sessionChanged() {
     final user = session.status == SessionStatus.signedIn ? session.userId : '';
     if (user == _user) return;
@@ -133,6 +179,10 @@ class ActivityNotifier {
     _schedule(Duration.zero);
     // At every start, since the key of the device can change.
     unawaited(_syncPush());
+    if (_turnOnWhenSignedIn) {
+      _turnOnWhenSignedIn = false;
+      unawaited(_turnOnByDefault());
+    }
     final target = _openWhenSignedIn;
     if (target != null) {
       _openWhenSignedIn = null;

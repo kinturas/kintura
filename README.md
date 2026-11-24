@@ -499,8 +499,10 @@ die danach niemanden mehr betrifft und nur für die Betroffenen sichtbar war, eb
 
 ## Benachrichtigungen
 
-Neues aus „Was ist passiert“ und neue Nachrichten können als Benachrichtigung kommen, aus allen Kreisen. Eingeschaltet wird das
-je Gerät im Profil („Benachrichtigungen auf diesem Gerät“); dabei fragt das System oder der Browser um Erlaubnis. Eine Nachricht
+Neues aus „Was ist passiert“ und neue Nachrichten kommen als Benachrichtigung, aus allen Kreisen. Sie sind auf jedem Gerät
+standardmäßig an: Nach dem ersten Anmelden schaltet die App sie ein, das System fragt dabei einmal um Erlaubnis (Android ab 13).
+Im Browser geht das nur nach einem Klick, deshalb bietet das Dashboard dort „Einschalten“ und „Nicht jetzt“ an. Abschalten lässt
+es sich je Gerät im Profil („Benachrichtigungen auf diesem Gerät“); wer ablehnt oder abschaltet, wird nicht wieder gefragt. Eine Nachricht
 kommt nur zu den Betroffenen des Chats, nie zu dem, der sie geschrieben hat, und nicht, wenn man sie schon gelesen hat. Antippen
 öffnet den Chat, bei Aktuelles die Seite Aktuelles.
 

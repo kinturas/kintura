@@ -24,6 +24,9 @@ class _WebNotifications implements SystemNotifications {
   Future<bool> allowed() async => supported && web.Notification.permission == 'granted';
 
   @override
+  Future<bool> canAskWithoutTap() async => supported && web.Notification.permission != 'default';
+
+  @override
   Future<bool> requestPermission() async {
     if (!supported) return false;
     if (web.Notification.permission == 'granted') return true;

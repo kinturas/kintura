@@ -61,6 +61,9 @@ class _PluginNotifications implements SystemNotifications {
   }
 
   @override
+  Future<bool> canAskWithoutTap() async => true;
+
+  @override
   Future<bool> allowed() async {
     if (!_ready) return false;
     if (Platform.isAndroid) {
