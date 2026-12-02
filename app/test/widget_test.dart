@@ -499,7 +499,11 @@ class FakeBackend {
         writes['${request.method} ${request.url.path}'] = body;
         response = <String, dynamic>{};
       case '/api/chats':
-        response = chats;
+        final family = request.url.queryParameters['family'];
+        response = [
+          for (final chat in chats)
+            if (family == null || (chat['family_id'] ?? 'f1') == family) chat,
+        ];
       case '/api/chats/unread':
         final count = chats
             .where((c) => c['archived'] != true)
@@ -591,6 +595,10 @@ class FakeBackend {
         }
       case '/api/families/f1/shopping/lists' when request.method == 'GET':
         response = shoppingLists;
+      case final path when request.method == 'GET' && otherShoppingLists.keys.any((f) => path == '/api/families/$f/shopping/lists'):
+        response = otherShoppingLists[path.split('/')[3]];
+      case final path when request.method == 'GET' && otherShoppingLists.keys.any((f) => path == '/api/families/$f/members'):
+        response = {'members': <Object>[], 'invitations': <Object>[], 'former': <Object>[]};
       case '/api/families/f1/shopping/lists/s1/items' when request.method == 'GET':
         response = shoppingItems;
       case '/api/families/f1/shopping/last' when request.method == 'GET':
@@ -689,6 +697,8 @@ class FakeBackend {
       'can_write': true,
     },
   ];
+  /// The shopping lists of circles other than f1, by circle.
+  Map<String, List<Map<String, Object?>>> otherShoppingLists = {};
   List<Map<String, Object?>> shoppingItems = [
     {'id': 'i1', 'name': 'Milch', 'amount': '2 l', 'note': '', 'urgency': 'urgent', 'done': false, 'photo_ids': <String>[]},
     {'id': 'i2', 'name': 'Brot', 'amount': '', 'note': '', 'urgency': '', 'done': true, 'photo_ids': <String>[]},

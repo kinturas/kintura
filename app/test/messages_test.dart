@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart' show EmojiPicker;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kintura/circle_filter.dart';
 import 'package:kintura/notifications/push.dart';
 import 'package:kintura/screens/chat_screen.dart';
 import 'package:kintura/screens/event_edit_screen.dart' show PickedFile;
@@ -75,7 +76,7 @@ Future<FakeBackend> _openMessages(WidgetTester tester, [List<Map<String, Object?
 }
 
 void main() {
-  tearDown(() => messagesOfAllCircles.value = false);
+  tearDown(() => allCircles.value = true);
 
   testWidgets('die Kachel steht gleich nach Aktuelles und zählt Ungelesenes', (tester) async {
     final backend = FakeBackend()..chats = [_chat('c1', 'Urlaub', unread: 3, last: 'Wohin?')];
@@ -343,17 +344,18 @@ void main() {
     await pumpApp(tester, backend, MemoryTokens()..token = 't1');
     await tester.tap(find.text('Nachrichten'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('circle-f2')), findsNothing);
-    await tester.tap(find.byKey(const Key('messages-filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<bool>, 'Alle Kreise'));
-    await tester.pumpAndSettle();
-    expect(messagesOfAllCircles.value, isTrue);
     expect(
       find.descendant(of: find.byKey(const ValueKey('circle-f2')), matching: find.text('Kegelclub')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('circle-f1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('messages-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<bool>, 'Nur Müller'));
+    await tester.pumpAndSettle();
+    expect(allCircles.value, isFalse);
+    expect(find.byKey(const ValueKey('circle-f2')), findsNothing);
+    expect(find.text('Kegeln'), findsNothing);
     await disposeApp(tester);
   });
 

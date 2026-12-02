@@ -1,53 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../circle_filter.dart';
 import '../common.dart';
 import '../live_updates.dart';
 import '../session.dart';
-import 'activity_screen.dart' show CircleLabel;
 import 'chat_form_screen.dart';
 import 'chat_screen.dart';
 
-/// Whether Nachrichten shows all circles of the user; unless chosen, only the one in
-/// view. Kept on the device, see [setMessagesOfAllCircles].
-final messagesOfAllCircles = ValueNotifier(false);
-
 /// Counts up whenever a chat was read here, for the numbers of unread messages.
 final chatsRead = ValueNotifier(0);
-
-const _allCirclesKey = 'messages_all_circles';
-bool _allCirclesRead = false;
-
-Future<void> _readAllCircles() async {
-  if (_allCirclesRead) return;
-  _allCirclesRead = true;
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    messagesOfAllCircles.value = prefs.getBool(_allCirclesKey) ?? false;
-  } catch (_) {
-    // Without storage, as in tests, it stays at the circle in view.
-  }
-}
-
-Future<void> setMessagesOfAllCircles(bool all) async {
-  _allCirclesRead = true;
-  messagesOfAllCircles.value = all;
-  try {
-    await (await SharedPreferences.getInstance()).setBool(_allCirclesKey, all);
-  } catch (_) {
-    // Holds for now.
-  }
-}
 
 /// The query for the circles in view, with [extra] parameters.
 String _chatsPath(AppSession session, String path, [Map<String, String> extra = const {}]) => Uri(
   path: path,
   queryParameters: {
     ...extra,
-    if (!messagesOfAllCircles.value && session.current != null) 'family': session.current!.id,
+    if (!allCircles.value && session.current != null) 'family': session.current!.id,
   },
 ).toString().replaceFirst(RegExp(r'\?$'), '');
 
@@ -133,7 +104,7 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveReload {
   @override
   void initState() {
     super.initState();
-    messagesOfAllCircles.addListener(_scopeChanged);
+    allCircles.addListener(_scopeChanged);
     chatsRead.addListener(_load);
     _search.addListener(_searchChanged);
   }
@@ -150,13 +121,13 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveReload {
     }
     if (family != _familyInView) {
       _familyInView = family;
-      if (!messagesOfAllCircles.value) _scopeChanged();
+      if (!allCircles.value) _scopeChanged();
     }
   }
 
   @override
   void dispose() {
-    messagesOfAllCircles.removeListener(_scopeChanged);
+    allCircles.removeListener(_scopeChanged);
     chatsRead.removeListener(_load);
     _searchSoon?.cancel();
     _search.dispose();
@@ -164,13 +135,13 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveReload {
   }
 
   Future<void> _start() async {
-    await _readAllCircles();
+    await readAllCircles();
     if (!mounted) return;
     _listen();
     await _load();
   }
 
-  void _listen() => listenLive(const {'messages', 'family'}, _reload, everyFamily: messagesOfAllCircles.value);
+  void _listen() => listenLive(const {'messages', 'family'}, _reload, everyFamily: allCircles.value);
 
   void _scopeChanged() {
     if (!mounted) return;
@@ -311,7 +282,7 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveReload {
       appBar: AppBar(
         title: Text(widget.archived ? 'Archiviert' : 'Nachrichten'),
         actions: [
-          if (SessionScope.of(context).families.length > 1) const _CircleFilter(),
+          const CircleFilter(buttonKey: Key('messages-filter')),
           const SizedBox(width: 8),
         ],
       ),
@@ -360,7 +331,7 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveReload {
   List<Widget> _list(List<Map<String, dynamic>> chats) {
     final shown = _shown(chats);
     final archived = chats.where((c) => c['archived'] == true).length;
-    final all = messagesOfAllCircles.value;
+    final all = allCircles.value;
     return [
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -425,7 +396,7 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveReload {
         for (final chat in byName)
           _ChatTile(
             chat: chat,
-            showCircle: messagesOfAllCircles.value,
+            showCircle: allCircles.value,
             onTap: () => _open(chat),
             onArchive: () => _archive(chat, chat['archived'] != true),
           ),
@@ -575,34 +546,6 @@ class _ChatTile extends StatelessWidget {
   }
 }
 
-/// The circle in view or all, top right in Nachrichten.
-class _CircleFilter extends StatelessWidget {
-  const _CircleFilter();
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: messagesOfAllCircles,
-    builder: (context, all, _) {
-      final session = SessionScope.of(context);
-      return PopupMenuButton<bool>(
-        key: const Key('messages-filter'),
-        tooltip: 'Kreise filtern',
-        icon: Icon(all ? Icons.filter_list : Icons.filter_alt),
-        position: PopupMenuPosition.under,
-        onSelected: setMessagesOfAllCircles,
-        itemBuilder: (context) => [
-          CheckedPopupMenuItem(
-            value: false,
-            checked: !all,
-            child: Text('Nur ${session.current?.name ?? 'aktueller Kreis'}'),
-          ),
-          CheckedPopupMenuItem(value: true, checked: all, child: const Text('Alle Kreise')),
-        ],
-      );
-    },
-  );
-}
-
 /// The number of unread messages on the tile, of the circle in view or of all, as
 /// Nachrichten shows them.
 class UnreadMessages extends StatefulWidget {
@@ -623,8 +566,8 @@ class _UnreadMessagesState extends State<UnreadMessages> with LiveReload {
   void initState() {
     super.initState();
     chatsRead.addListener(_load);
-    messagesOfAllCircles.addListener(_load);
-    _readAllCircles().then((_) => _load());
+    allCircles.addListener(_load);
+    readAllCircles().then((_) => _load());
   }
 
   @override
@@ -641,7 +584,7 @@ class _UnreadMessagesState extends State<UnreadMessages> with LiveReload {
   @override
   void dispose() {
     chatsRead.removeListener(_load);
-    messagesOfAllCircles.removeListener(_load);
+    allCircles.removeListener(_load);
     super.dispose();
   }
 
@@ -654,7 +597,7 @@ class _UnreadMessagesState extends State<UnreadMessages> with LiveReload {
       final result = await session.api.get('/api/chats/unread') as Map<String, dynamic>;
       final byCircle = (result['families'] as Map<String, dynamic>? ?? const {});
       final total = (result['count'] as num?)?.toInt() ?? 0;
-      final count = messagesOfAllCircles.value ? total : (byCircle[current] as num?)?.toInt() ?? 0;
+      final count = allCircles.value ? total : (byCircle[current] as num?)?.toInt() ?? 0;
       if (mounted) setState(() => _count = count);
     } on ApiException {
       // Without the number the tile still works.

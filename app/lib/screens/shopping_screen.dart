@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
 import '../api.dart';
+import '../circle_filter.dart';
 import '../common.dart';
 import '../live_updates.dart';
 import '../session.dart';
@@ -21,6 +22,9 @@ const _urgencies = {
   'offer': ('Angebot', Icons.sell_outlined, Color(0xFF2E7D32)),
   'optional': ('Wenn’s passt', Icons.schedule, Color(0xFF6D6D6D)),
 };
+
+/// The shopping lists of one circle, with its members for who a list is for.
+typedef _CircleLists = ({String family, List<Map<String, dynamic>> lists, List<dynamic> members});
 
 /// The color of a shopping list, or the one of the theme for a list without.
 Color _listColor(BuildContext context, Map<String, dynamic> list) {
@@ -47,7 +51,7 @@ class ShoppingScreen extends StatefulWidget {
 }
 
 class _ShoppingScreenState extends State<ShoppingScreen> with LiveReload {
-  final _view = GlobalKey<AsyncViewState<(List<dynamic>, List<dynamic>)>>();
+  final _view = GlobalKey<AsyncViewState<List<_CircleLists>>>();
   bool _started = false;
   bool _deciding = true;
 
@@ -58,13 +62,89 @@ class _ShoppingScreenState extends State<ShoppingScreen> with LiveReload {
   /// The lists as last loaded, for moving articles and for coming back from all lists.
   List<dynamic> _lists = const [];
 
+  /// The circle in view, to listen to it again when another one is.
+  String? _familyInView;
+
+  @override
+  void initState() {
+    super.initState();
+    allCircles.addListener(_scopeChanged);
+  }
+
+  @override
+  void dispose() {
+    allCircles.removeListener(_scopeChanged);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
+    final family = SessionScope.of(context).current?.id;
+    if (_started) {
+      if (family != _familyInView) {
+        _familyInView = family;
+        _listen();
+      }
+      return;
+    }
     _started = true;
-    listenLive(const {'shopping'}, () => _view.currentState?.reload());
+    _familyInView = family;
+    _listen();
+    readAllCircles().then((_) => _scopeChanged());
     _decide();
+  }
+
+  void _listen() => listenLive(const {'shopping'}, () => _view.currentState?.reload(), everyFamily: allCircles.value);
+
+  void _scopeChanged() {
+    if (!mounted) return;
+    _listen();
+    _view.currentState?.reload();
+  }
+
+  /// The circles whose lists are in view: all of the user's, or the one in view.
+  static List<Family> _circlesInView(AppSession session) =>
+      allCircles.value && session.families.length > 1 ? session.families : [session.current!];
+
+  /// The lists and members of every circle in view, the one in view first. Another
+  /// circle that does not load is left out, as it is offline when never opened there.
+  Future<List<_CircleLists>> _loadAll(AppSession session) async {
+    final current = session.current!.id;
+    final circles = [
+      session.current!,
+      for (final family in _circlesInView(session))
+        if (family.id != current) family,
+    ];
+    Future<_CircleLists?> load(Family family) async {
+      final base = '/api/families/${family.id}';
+      try {
+        final results = await Future.wait([session.api.get('$base/shopping/lists'), session.api.get('$base/members')]);
+        return (
+          family: family.id,
+          lists: (results[0] as List).cast<Map<String, dynamic>>(),
+          members: (results[1] as Map<String, dynamic>)['members'] as List,
+        );
+      } on ApiException {
+        if (family.id == current) rethrow;
+        return null;
+      }
+    }
+
+    final loaded = (await Future.wait(circles.map(load))).nonNulls.toList();
+    _lists = loaded.first.lists;
+    return loaded;
+  }
+
+  /// Opens [list] of the circle [family], which comes into view first.
+  Future<void> _open(String family, Map<String, dynamic> list, List<dynamic> lists) async {
+    if (!await selectCircle(context, family) || !mounted) return;
+    _show(list, lists);
+  }
+
+  Future<void> _editIn(String family, Map<String, dynamic> list) async {
+    if (!await selectCircle(context, family) || !mounted) return;
+    await _edit(list);
   }
 
   Future<void> _decide() async {
@@ -160,25 +240,22 @@ class _ShoppingScreenState extends State<ShoppingScreen> with LiveReload {
         if (!didPop) _back();
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Einkaufen')),
-        body: AsyncView<(List<dynamic>, List<dynamic>)>(
+        appBar: AppBar(
+          title: const Text('Einkaufen'),
+          actions: const [CircleFilter(buttonKey: Key('shopping-filter')), SizedBox(width: 8)],
+        ),
+        body: AsyncView<List<_CircleLists>>(
           key: _view,
-          load: () async {
-            final results = await Future.wait([
-              session.api.get('${session.familyPath}/shopping/lists'),
-              session.api.get('${session.familyPath}/members'),
-            ]);
-            _lists = results[0] as List;
-            return (_lists, (results[1] as Map<String, dynamic>)['members'] as List);
-          },
-          builder: (context, data) {
-            final (lists, members) = data;
+          load: () => _loadAll(session),
+          builder: (context, circles) {
+            final several = allCircles.value && session.families.length > 1;
+            final empty = circles.every((c) => c.lists.isEmpty);
             return RefreshIndicator(
               onRefresh: () async => _view.currentState?.reload(),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
-                  if (lists.isEmpty)
+                  if (empty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 32),
                       child: EmptyHint(
@@ -186,13 +263,16 @@ class _ShoppingScreenState extends State<ShoppingScreen> with LiveReload {
                         text: 'Noch keine Einkaufsliste. Lege die erste an.',
                       ),
                     ),
-                  for (final list in lists.cast<Map<String, dynamic>>())
-                    _ListCard(
-                      list: list,
-                      members: members,
-                      onTap: () => _show(list, lists),
-                      onEdit: list['can_edit'] == true ? () => _edit(list) : null,
-                    ),
+                  for (final circle in circles)
+                    for (final list in circle.lists)
+                      _ListCard(
+                        key: ValueKey('shopping-card-${circle.family}-${list['id']}'),
+                        list: list,
+                        members: circle.members,
+                        circle: several ? circle.family : null,
+                        onTap: () => _open(circle.family, list, circle.lists),
+                        onEdit: list['can_edit'] == true ? () => _editIn(circle.family, list) : null,
+                      ),
                   const SizedBox(height: 12),
                   Center(
                     child: OutlinedButton.icon(
@@ -213,12 +293,15 @@ class _ShoppingScreenState extends State<ShoppingScreen> with LiveReload {
 }
 
 class _ListCard extends StatelessWidget {
-  const _ListCard({required this.list, required this.members, required this.onTap, this.onEdit});
+  const _ListCard({super.key, required this.list, required this.members, required this.onTap, this.onEdit, this.circle});
 
   final Map<String, dynamic> list;
   final List<dynamic> members;
   final VoidCallback onTap;
   final VoidCallback? onEdit;
+
+  /// The circle of the list, to show with it when lists of several circles are in view.
+  final String? circle;
 
   @override
   Widget build(BuildContext context) {
@@ -247,7 +330,12 @@ class _ListCard extends StatelessWidget {
                     foregroundColor: readableOn(color),
                     child: const Icon(Icons.shopping_cart_outlined),
                   ),
-                  title: Text(list['name'] as String),
+                  title: Row(
+                    children: [
+                      Flexible(child: Text(list['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      if (circle case final circle?) ...[const SizedBox(width: 8), CircleLabel(circle)],
+                    ],
+                  ),
                   subtitle: Text(
                     [
                       open == 1 ? '1 Artikel offen' : '$open Artikel offen',

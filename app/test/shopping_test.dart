@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kintura/circle_filter.dart';
 import 'package:kintura/shopping/shopping_catalog.dart';
 import 'package:kintura/offline_cache.dart';
 import 'package:kintura/shopping/shopping_icons.dart';
@@ -434,6 +435,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('shopping-edit-list')), findsNothing);
       expect(find.byKey(const Key('shopping-all-lists')), findsOneWidget);
+      await disposeApp(tester);
+    });
+
+    testWidgets('mit mehreren Kreisen alle Listen mit ihrem Kreis, der Filter gilt auch in Aktuelles und Nachrichten', (
+      tester,
+    ) async {
+      addTearDown(() => allCircles.value = true);
+      final backend = FakeBackend()
+        ..extraFamilies.add({
+          'id': 'f2', 'name': 'Kegelclub', 'type': 'friends', 'role': 'user', 'is_admin': false, 'color': '',
+          'family_color': '#7B4FB0',
+        })
+        ..otherShoppingLists = {
+          'f2': [
+            {...FakeBackend().shoppingLists.first, 'id': 's9', 'name': 'Vereinsheim'},
+          ],
+        };
+      await pumpApp(tester, backend, MemoryTokens()..token = 't1');
+      await tester.tap(find.text('Einkaufen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wocheneinkauf'), findsOneWidget);
+      expect(find.text('Vereinsheim'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('shopping-card-f2-s9')), matching: find.text('Kegelclub')),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: find.byKey(const ValueKey('shopping-card-f1-s1')), matching: find.text('Müller')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('shopping-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<bool>, 'Nur Müller'));
+      await tester.pumpAndSettle();
+      expect(allCircles.value, isFalse);
+      expect(find.text('Vereinsheim'), findsNothing);
+      expect(find.text('Wocheneinkauf'), findsOneWidget);
+      expect(find.byKey(const ValueKey('circle-f1')), findsNothing);
+
+      // The same choice in Aktuelles.
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aktuelles'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('activities-filter')));
+      await tester.pumpAndSettle();
+      final checked = tester.widget<CheckedPopupMenuItem<bool>>(
+        find.widgetWithText(CheckedPopupMenuItem<bool>, 'Nur Müller'),
+      );
+      expect(checked.checked, isTrue);
       await disposeApp(tester);
     });
   });

@@ -12,7 +12,7 @@ import '../api.dart';
 import '../common.dart';
 import '../live_updates.dart';
 import '../session.dart';
-import 'activity_screen.dart' show CircleLabel;
+import '../circle_filter.dart' show CircleLabel;
 import 'chat_form_screen.dart';
 import 'event_edit_screen.dart' show PickedFile;
 import 'messages_screen.dart';

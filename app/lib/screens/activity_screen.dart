@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../circle_filter.dart';
 import '../common.dart';
 import '../live_updates.dart';
 import '../session.dart';
@@ -17,40 +17,12 @@ final activitiesSeen = ValueNotifier(0);
 /// [UnreadActivities], which keeps it up to date while the dashboard shows.
 final unreadByCircle = ValueNotifier(<String, int>{});
 
-/// Whether Aktuelles shows all circles of the user, as it does unless they chose only
-/// the one in view. Kept on the device, see [setActivitiesOfAllCircles].
-final activitiesOfAllCircles = ValueNotifier(true);
-
-const _allCirclesKey = 'activities_all_circles';
-bool _allCirclesRead = false;
-
-Future<void> _readAllCircles() async {
-  if (_allCirclesRead) return;
-  _allCirclesRead = true;
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    activitiesOfAllCircles.value = prefs.getBool(_allCirclesKey) ?? true;
-  } catch (_) {
-    // Without storage, as in tests, it stays at all circles.
-  }
-}
-
-Future<void> setActivitiesOfAllCircles(bool all) async {
-  _allCirclesRead = true;
-  activitiesOfAllCircles.value = all;
-  try {
-    await (await SharedPreferences.getInstance()).setBool(_allCirclesKey, all);
-  } catch (_) {
-    // Holds for now; next time it starts at all circles again.
-  }
-}
-
 /// The query of Aktuelles for the circles in view, with [extra] parameters.
 String _activitiesPath(AppSession session, String path, [Map<String, String> extra = const {}]) => Uri(
   path: path,
   queryParameters: {
     ...extra,
-    if (!activitiesOfAllCircles.value && session.current != null) 'family': session.current!.id,
+    if (!allCircles.value && session.current != null) 'family': session.current!.id,
   },
 ).toString().replaceFirst(RegExp(r'\?$'), '');
 
@@ -186,23 +158,7 @@ bool _opensList(String kind) => const {'items_added', 'items_done', 'list_added'
 bool _opensEvent(String kind) => const {'event_added', 'event_all', 'event_changed', 'event_removed', 'event_comment', 'event_comment_edited', 'event_comment_deleted'}.contains(kind);
 
 /// Whether entries carry the circle they belong to: only if more than one is in view.
-bool _showsCircles(AppSession session) => activitiesOfAllCircles.value && session.families.length > 1;
-
-/// Puts [familyId] in view, for what opens from Aktuelles to work in its circle. False
-/// if that circle is gone or could not be selected.
-Future<bool> _selectCircle(BuildContext context, String? familyId) async {
-  final session = SessionScope.of(context);
-  if (familyId == null || familyId == session.current?.id) return true;
-  final family = session.families.where((f) => f.id == familyId).firstOrNull;
-  final messenger = ScaffoldMessenger.of(context);
-  if (family == null) {
-    messenger.showSnackBar(const SnackBar(content: Text('Diesen Kreis gibt es für dich nicht mehr.')));
-    return false;
-  }
-  final ok = await guarded(context, () => session.select(family));
-  if (ok) messenger.showSnackBar(SnackBar(content: Text('Gewechselt zu ${family.name}')));
-  return ok;
-}
+bool _showsCircles(AppSession session) => allCircles.value && session.families.length > 1;
 
 /// Opens an event that is coming up as the calendar does, in its circle.
 Future<void> openUpcomingEvent(BuildContext context, Map<String, dynamic> event) =>
@@ -214,7 +170,7 @@ Future<void> openUpcomingEvent(BuildContext context, Map<String, dynamic> event)
 Future<void> openCircleEvent(BuildContext context, String? familyId, String eventId, {String? startAt}) async {
   final navigator = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  if (!await _selectCircle(context, familyId) || !context.mounted) return;
+  if (!await selectCircle(context, familyId) || !context.mounted) return;
   final session = SessionScope.of(context);
   final base = session.familyPath;
 
@@ -313,7 +269,7 @@ mixin _ActivityEntries<T extends StatefulWidget> on State<T> {
   Future<void> _open(Map<String, dynamic> activity) async {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    if (!await _selectCircle(context, activity['family_id'] as String?) || !mounted) return;
+    if (!await selectCircle(context, activity['family_id'] as String?) || !mounted) return;
     final session = SessionScope.of(context);
     List<dynamic>? lists;
     final ok = await guarded(context, () async {
@@ -411,12 +367,12 @@ class _ActivityScreenState extends State<ActivityScreen> with LiveReload, _Activ
   @override
   void initState() {
     super.initState();
-    activitiesOfAllCircles.addListener(_scopeChanged);
+    allCircles.addListener(_scopeChanged);
   }
 
   @override
   void dispose() {
-    activitiesOfAllCircles.removeListener(_scopeChanged);
+    allCircles.removeListener(_scopeChanged);
     super.dispose();
   }
 
@@ -433,18 +389,18 @@ class _ActivityScreenState extends State<ActivityScreen> with LiveReload, _Activ
     // Only the circle in view: another one in view is other news.
     if (family != _familyInView) {
       _familyInView = family;
-      if (!activitiesOfAllCircles.value) _scopeChanged();
+      if (!allCircles.value) _scopeChanged();
     }
   }
 
   Future<void> _start() async {
-    await _readAllCircles();
+    await readAllCircles();
     if (!mounted) return;
     _listen();
     await _load();
   }
 
-  void _listen() => listenLive(_activityTopics, _load, everyFamily: activitiesOfAllCircles.value);
+  void _listen() => listenLive(_activityTopics, _load, everyFamily: allCircles.value);
 
   void _scopeChanged() {
     if (!mounted) return;
@@ -513,7 +469,7 @@ class _ActivityScreenState extends State<ActivityScreen> with LiveReload, _Activ
     return Scaffold(
       appBar: AppBar(
         title: const Text('Aktuelles'),
-        actions: [if (session.families.length > 1) const _CircleFilter(), const SizedBox(width: 8)],
+        actions: const [CircleFilter(buttonKey: Key('activities-filter')), SizedBox(width: 8)],
       ),
       body: !_loaded
           ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
@@ -605,7 +561,7 @@ class _RecentActivitiesScreenState extends State<RecentActivitiesScreen> with Li
     if (_started) return;
     _started = true;
     _load();
-    listenLive(_activityTopics, _load, everyFamily: activitiesOfAllCircles.value);
+    listenLive(_activityTopics, _load, everyFamily: allCircles.value);
   }
 
   @override
@@ -643,67 +599,6 @@ class _RecentActivitiesScreenState extends State<RecentActivitiesScreen> with Li
                 children: [for (final activity in _items) _tile(activity, scheme, circles)],
               ),
             ),
-    );
-  }
-}
-
-/// All circles or only the one in view, top right in Aktuelles.
-class _CircleFilter extends StatelessWidget {
-  const _CircleFilter();
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: activitiesOfAllCircles,
-    builder: (context, all, _) => _menu(context, all),
-  );
-
-  Widget _menu(BuildContext context, bool all) {
-    final session = SessionScope.of(context);
-    return PopupMenuButton<bool>(
-      key: const Key('activities-filter'),
-      tooltip: 'Kreise filtern',
-      icon: Icon(all ? Icons.filter_list : Icons.filter_alt),
-      position: PopupMenuPosition.under,
-      onSelected: setActivitiesOfAllCircles,
-      itemBuilder: (context) => [
-        CheckedPopupMenuItem(value: true, checked: all, child: const Text('Alle Kreise')),
-        CheckedPopupMenuItem(
-          value: false,
-          checked: !all,
-          child: Text('Nur ${session.current?.name ?? 'aktueller Kreis'}'),
-        ),
-      ],
-    );
-  }
-}
-
-/// The circle an entry belongs to, in its color.
-class CircleLabel extends StatelessWidget {
-  const CircleLabel(this.familyId, {super.key});
-
-  final String familyId;
-
-  @override
-  Widget build(BuildContext context) {
-    final family = SessionScope.of(context).families.where((f) => f.id == familyId).firstOrNull;
-    if (family == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-    final header = familyHeaderColors(family);
-    final background = header.background ?? scheme.secondaryContainer;
-    final foreground = header.foreground ?? scheme.onSecondaryContainer;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 96),
-      child: Container(
-        key: ValueKey('circle-$familyId'),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(10)),
-        child: Text(
-          family.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: foreground),
-        ),
-      ),
     );
   }
 }
@@ -760,7 +655,7 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> with LiveRe
     if (_started) return;
     _started = true;
     _load();
-    listenLive(const {'calendar', 'family'}, _load, everyFamily: activitiesOfAllCircles.value);
+    listenLive(const {'calendar', 'family'}, _load, everyFamily: allCircles.value);
   }
 
   Future<void> _load() async {
@@ -855,8 +750,8 @@ class _UnreadActivitiesState extends State<UnreadActivities> with LiveReload {
   void initState() {
     super.initState();
     activitiesSeen.addListener(_load);
-    activitiesOfAllCircles.addListener(_scopeChanged);
-    _readAllCircles();
+    allCircles.addListener(_scopeChanged);
+    readAllCircles();
   }
 
   @override
@@ -872,7 +767,7 @@ class _UnreadActivitiesState extends State<UnreadActivities> with LiveReload {
   @override
   void dispose() {
     activitiesSeen.removeListener(_load);
-    activitiesOfAllCircles.removeListener(_scopeChanged);
+    allCircles.removeListener(_scopeChanged);
     super.dispose();
   }
 
@@ -896,7 +791,7 @@ class _UnreadActivitiesState extends State<UnreadActivities> with LiveReload {
       };
       unreadByCircle.value = byCircle;
       final total = (result['count'] as num?)?.toInt() ?? 0;
-      if (mounted) setState(() => _count = activitiesOfAllCircles.value ? total : byCircle[current] ?? total);
+      if (mounted) setState(() => _count = allCircles.value ? total : byCircle[current] ?? total);
     } on ApiException {
       // Without the number the tile still works.
     }
