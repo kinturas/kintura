@@ -874,7 +874,7 @@ class _EventFormState extends State<_EventForm> {
                               ),
                             ),
                             if (_locationLat != null && _locationLon != null)
-                              _PlaceMap(lat: _locationLat!, lon: _locationLon!, onTap: _openMaps),
+                              PlaceMap(lat: _locationLat!, lon: _locationLon!, onTap: _openMaps),
                           ],
                         ),
                 ),
@@ -1344,8 +1344,8 @@ typedef _Place = ({String label, double? lat, double? lon});
 
 /// A fixed section of the OpenStreetMap around a place. Only the tiles in view are
 /// loaded, directly from OpenStreetMap, whose rules ask for the credit in the corner.
-class _PlaceMap extends StatelessWidget {
-  const _PlaceMap({required this.lat, required this.lon, required this.onTap});
+class PlaceMap extends StatelessWidget {
+  const PlaceMap({super.key, required this.lat, required this.lon, required this.onTap});
 
   static const _zoom = 15;
   static const _tileSize = 256.0;

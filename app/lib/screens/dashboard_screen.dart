@@ -11,6 +11,7 @@ import 'lists_screen.dart';
 import 'meals_screen.dart';
 import 'members_screen.dart';
 import 'messages_screen.dart';
+import 'photos_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'shopping_screen.dart';
@@ -65,10 +66,10 @@ List<_Area> _areasFor(FamilyType type, {required bool isAdmin}) => [
   ),
   const _Area('Kalender', 'Termine', Icons.calendar_month, Color(0xFF3567B5), CalendarScreen()),
   const _Area('Einkaufen', 'Einkaufslisten', Icons.shopping_cart_outlined, Color(0xFF5E8C2B), ShoppingScreen()),
+  const _Area('Fotos', 'Meine Fotos & Alben', Icons.photo_library_outlined, Color(0xFFB83E6F), PhotosScreen()),
   const _Area('Listen', 'Aufgaben', Icons.checklist, Color(0xFF2E7D5B), ListsScreen(), comingSoon: true),
   const _Area('Dokumente', 'Wichtige Unterlagen', Icons.folder_outlined, Color(0xFF8A6D1F), DocumentsScreen(), comingSoon: true),
   const _Area('Mahlzeiten', 'Essensplaner', Icons.restaurant_menu, Color(0xFFC2571A), MealsScreen(), comingSoon: true),
-  const _Area('Fotos', 'Gemeinsame Bilder', Icons.photo_library_outlined, Color(0xFFB83E6F), PhotosScreen(), comingSoon: true),
   const _Area('Besondere Tage', 'Festtage & Gedenktage', Icons.celebration_outlined, Color(0xFF1E8A99), SpecialDaysScreen(), comingSoon: true),
   // Named after the kind of family, for everyone in it.
   _Area(type.label, 'Mitglieder', Icons.groups_outlined, const Color(0xFF3F7D8C), const MembersScreen()),

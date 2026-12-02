@@ -18,6 +18,9 @@ const (
 	downloadTTL   = 5 * time.Minute
 )
 
+// notPhoto leaves out the photos of Fotos, which have their own routes and rights.
+const notPhoto = ` AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_id = f.id)`
+
 var photoTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
 
 func (s *Server) listFiles(w http.ResponseWriter, r *http.Request, c reqCtx) error {
@@ -25,7 +28,7 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request, c reqCtx) err
 		`SELECT f.id, f.kind, f.name, f.mime, f.size, f.created_at, COALESCE(m.name, u.name) AS uploaded_by_name
 		 FROM files f JOIN users u ON u.id = f.uploaded_by
 		 LEFT JOIN memberships m ON m.user_id = f.uploaded_by AND m.family_id = f.family_id
-		 WHERE f.family_id = ? AND f.kind = ? AND f.event_id IS NULL AND f.chat_message_id IS NULL ORDER BY f.created_at DESC`, c.familyID, r.URL.Query().Get("kind"))
+		 WHERE f.family_id = ? AND f.kind = ? AND f.event_id IS NULL AND f.chat_message_id IS NULL`+notPhoto+` ORDER BY f.created_at DESC`, c.familyID, r.URL.Query().Get("kind"))
 	if err != nil {
 		return err
 	}
@@ -147,7 +150,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, key, name, co
 func (s *Server) fileContent(w http.ResponseWriter, r *http.Request, c reqCtx) error {
 	id := r.PathValue("id")
 	var name, contentType string
-	err := s.db.QueryRowContext(r.Context(), `SELECT name, mime FROM files WHERE id = ? AND family_id = ? AND event_id IS NULL AND chat_message_id IS NULL`, id, c.familyID).
+	err := s.db.QueryRowContext(r.Context(), `SELECT name, mime FROM files f WHERE f.id = ? AND f.family_id = ? AND f.event_id IS NULL AND f.chat_message_id IS NULL`+notPhoto, id, c.familyID).
 		Scan(&name, &contentType)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
@@ -164,7 +167,7 @@ func (s *Server) fileLink(w http.ResponseWriter, r *http.Request, c reqCtx) erro
 	ctx := r.Context()
 	id := r.PathValue("id")
 	var exists string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM files WHERE id = ? AND family_id = ? AND event_id IS NULL AND chat_message_id IS NULL`, id, c.familyID).Scan(&exists)
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM files f WHERE f.id = ? AND f.family_id = ? AND f.event_id IS NULL AND f.chat_message_id IS NULL`+notPhoto, id, c.familyID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
 	}
@@ -201,7 +204,7 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request, c reqCtx) error {
 	id := r.PathValue("id")
 	var exists string
-	err := s.db.QueryRowContext(r.Context(), `SELECT id FROM files WHERE id = ? AND family_id = ? AND event_id IS NULL AND chat_message_id IS NULL`, id, c.familyID).Scan(&exists)
+	err := s.db.QueryRowContext(r.Context(), `SELECT id FROM files f WHERE f.id = ? AND f.family_id = ? AND f.event_id IS NULL AND f.chat_message_id IS NULL`+notPhoto, id, c.familyID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
 	}

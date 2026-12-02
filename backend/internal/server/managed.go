@@ -242,6 +242,12 @@ func mergeManagedMember(ctx context.Context, tx *database.Tx, familyID, managed,
 		`DELETE FROM chat_reactions WHERE user_id = ?1 AND message_id IN (SELECT message_id FROM chat_reactions WHERE user_id = ?2)`,
 		`UPDATE chat_reactions SET user_id = ?1 WHERE user_id = ?2`,
 		`UPDATE files SET uploaded_by = ?1 WHERE uploaded_by = ?2`,
+		`UPDATE photos SET user_id = ?1 WHERE user_id = ?2`,
+		`UPDATE photo_albums SET created_by = ?1 WHERE created_by = ?2`,
+		`DELETE FROM photo_album_assignees WHERE user_id = ?1 AND album_id IN (SELECT album_id FROM photo_album_assignees WHERE user_id = ?2)`,
+		`UPDATE photo_album_assignees SET user_id = ?1 WHERE user_id = ?2`,
+		`DELETE FROM photo_album_writers WHERE user_id = ?1 AND album_id IN (SELECT album_id FROM photo_album_writers WHERE user_id = ?2)`,
+		`UPDATE photo_album_writers SET user_id = ?1 WHERE user_id = ?2`,
 		// What they set up for themselves while logged in with a login code.
 		`DELETE FROM calendar_settings WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM calendar_settings o WHERE o.user_id = ?2
 			AND o.family_id = calendar_settings.family_id AND o.key = calendar_settings.key)`,

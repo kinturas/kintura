@@ -156,6 +156,68 @@ class FakeBackend {
   final writes = <String, Object?>{};
   final placeQueries = <String>[];
   final uploads = <String>[];
+
+  /// Fotos: Meine Fotos of Anna, the albums she sees and the photos in each.
+  List<Map<String, Object?>> myPhotos = [];
+  List<Map<String, Object?>> albums = [];
+  Map<String, List<Map<String, Object?>>> albumPhotos = {};
+
+  /// What the camera wrote into a photo, for its Infos.
+  Map<String, Map<String, Object?>> photoInfo = {};
+
+  /// Every change to Fotos, as 'METHOD path' with its JSON body.
+  final photoWrites = <String, Object?>{};
+  int _photoCount = 0;
+
+  /// A 1×1 PNG, for every photo.
+  static final _png = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  );
+
+  http.Response _photos(http.Request request, Object? body) {
+    final path = request.url.path.substring('/api/families/f1/photos'.length);
+    final key = '${request.method} $path';
+    if (request.method != 'GET') photoWrites[request.url.query.isEmpty ? key : '$key?${request.url.query}'] = body;
+    final parts = path.split('/');
+    switch ((request.method, parts)) {
+      case ('GET', ['', 'mine']):
+        return _json(myPhotos, 200);
+      case ('POST', ['', 'mine']):
+        final id = 'p${++_photoCount}0';
+        myPhotos.insert(0, {'id': id, 'name': 'neu.jpg', 'taken_at': '2026-12-01T10:00:00Z', 'album_count': 0});
+        final album = request.url.queryParameters['album'];
+        if (album != null) (albumPhotos[album] ??= []).add({...myPhotos.first, 'user_id': 'u1', 'can_remove': true});
+        return _json({'id': id}, 201);
+      case ('DELETE', ['', 'mine', final id]):
+        myPhotos.removeWhere((p) => p['id'] == id);
+        return _json(null, 204);
+      case ('GET', ['', 'images', final id, 'info']):
+        final photo = myPhotos.firstWhere((p) => p['id'] == id, orElse: () => {'id': id});
+        return _json({
+          'name': photo['name'] ?? '$id.jpg',
+          'mime': 'image/jpeg',
+          'size': 2516582,
+          'width': 4032,
+          'height': 3024,
+          'taken_at': photo['taken_at'],
+          'description': photo['description'] ?? '',
+          'created_at': '2026-11-30T09:00:00Z',
+          'owner_name': 'Anna',
+          'can_edit': myPhotos.contains(photo),
+          ...?photoInfo[id],
+        }, 200);
+      case ('GET', ['', 'images', _, ...]):
+        return http.Response.bytes(_png, 200, headers: {'content-type': 'image/png'});
+      case ('GET', ['', 'albums']):
+        return _json(albums, 200);
+      case ('POST', ['', 'albums']):
+        return _json({'id': 'al9'}, 201);
+      case ('GET', ['', 'albums', final id, 'photos']):
+        return _json(albumPhotos[id] ?? const [], 200);
+      default:
+        return _json(null, 204);
+    }
+  }
   List<Map<String, Object?>> eventRows = [];
 
   /// What only comes with „Alle Einträge anzeigen“.
@@ -212,6 +274,7 @@ class FakeBackend {
     final isJson = request.headers['content-type']?.startsWith('application/json') ?? false;
     final body = isJson ? jsonDecode(request.body) : null;
     Object? response;
+    if (request.url.path.startsWith('/api/families/f1/photos/')) return _photos(request, body);
     switch (request.url.path) {
       case '/api/pages/impressum':
         response = {
@@ -1175,8 +1238,8 @@ void main() {
 
     testWidgets('zeigen „Kommt bald“ und öffnen sich nicht', (tester) async {
       await pumpApp(tester, FakeBackend(), MemoryTokens()..token = 't1');
-      expect(find.text('Kommt bald'), findsNWidgets(5));
-      for (final title in ['Listen', 'Dokumente', 'Mahlzeiten', 'Fotos', 'Besondere Tage']) {
+      expect(find.text('Kommt bald'), findsNWidgets(4));
+      for (final title in ['Listen', 'Dokumente', 'Mahlzeiten', 'Besondere Tage']) {
         expect(find.descendant(of: tile(title), matching: find.text('Kommt bald')), findsOneWidget, reason: title);
         await tester.tap(find.text(title));
         await tester.pumpAndSettle();
@@ -1184,8 +1247,8 @@ void main() {
       }
 
       // The label sits at the top right of the tile.
-      final card = tester.getRect(tile('Fotos'));
-      final label = tester.getRect(find.descendant(of: tile('Fotos'), matching: find.text('Kommt bald')));
+      final card = tester.getRect(tile('Listen'));
+      final label = tester.getRect(find.descendant(of: tile('Listen'), matching: find.text('Kommt bald')));
       expect(label.center.dx, greaterThan(card.center.dx));
       expect(label.center.dy, lessThan(card.center.dy));
       expect(tester.takeException(), isNull);
