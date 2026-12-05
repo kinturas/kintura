@@ -47,7 +47,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       body: ListView(
         padding: scrollPadding(context, const EdgeInsets.all(16)),
         children: [
-          const Text('Was gefällt dir, was fehlt, was funktioniert nicht? Dein Name und deine E-Mail-Adresse werden mitgeschickt.'),
+          const Text(
+            'Was gefällt dir, was fehlt, was funktioniert nicht? Dein Name und deine E-Mail-Adresse werden mitgeschickt.',
+          ),
           const SizedBox(height: 16),
           TextField(
             key: const Key('feedback-text'),

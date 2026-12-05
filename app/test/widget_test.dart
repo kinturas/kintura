@@ -167,6 +167,9 @@ class FakeBackend {
 
   /// Every change to Fotos, as 'METHOD path' with its JSON body.
   final photoWrites = <String, Object?>{};
+
+  /// Every photo loaded, as its path with the query.
+  final photoReads = <String>[];
   int _photoCount = 0;
 
   /// A 1×1 PNG, for every photo.
@@ -207,6 +210,7 @@ class FakeBackend {
           ...?photoInfo[id],
         }, 200);
       case ('GET', ['', 'images', _, ...]):
+        photoReads.add(request.url.query.isEmpty ? path : '$path?${request.url.query}');
         return http.Response.bytes(_png, 200, headers: {'content-type': 'image/png'});
       case ('GET', ['', 'albums']):
         return _json(albums, 200);
@@ -218,6 +222,7 @@ class FakeBackend {
         return _json(null, 204);
     }
   }
+
   List<Map<String, Object?>> eventRows = [];
 
   /// What only comes with „Alle Einträge anzeigen“.
@@ -232,10 +237,46 @@ class FakeBackend {
     'calendar_color': '#BBDEFB',
   };
   final calendars = <Map<String, Object?>>[
-    {'key': 'family', 'kind': 'family', 'name': 'Müller', 'subtitle': 'Standardkalender', 'enabled': true, 'color': '#BBDEFB', 'color_shared': true, 'shareable': true},
-    {'key': 'tasks', 'kind': 'tasks', 'name': 'Geplante Aufgaben', 'subtitle': 'Aufgaben mit Datum', 'enabled': true, 'color': '#1565C0', 'color_shared': true, 'shareable': true},
-    {'key': 'school', 'kind': 'school', 'name': 'Schulferien', 'subtitle': 'Kein Bundesland ausgewählt', 'enabled': true, 'color': '#F57C00', 'color_shared': true, 'shareable': true},
-    {'key': 'holidays', 'kind': 'holidays', 'name': 'Feiertage', 'subtitle': 'Deutschland', 'enabled': true, 'color': '#2E7D32', 'color_shared': true, 'shareable': true},
+    {
+      'key': 'family',
+      'kind': 'family',
+      'name': 'Müller',
+      'subtitle': 'Standardkalender',
+      'enabled': true,
+      'color': '#BBDEFB',
+      'color_shared': true,
+      'shareable': true,
+    },
+    {
+      'key': 'tasks',
+      'kind': 'tasks',
+      'name': 'Geplante Aufgaben',
+      'subtitle': 'Aufgaben mit Datum',
+      'enabled': true,
+      'color': '#1565C0',
+      'color_shared': true,
+      'shareable': true,
+    },
+    {
+      'key': 'school',
+      'kind': 'school',
+      'name': 'Schulferien',
+      'subtitle': 'Kein Bundesland ausgewählt',
+      'enabled': true,
+      'color': '#F57C00',
+      'color_shared': true,
+      'shareable': true,
+    },
+    {
+      'key': 'holidays',
+      'kind': 'holidays',
+      'name': 'Feiertage',
+      'subtitle': 'Deutschland',
+      'enabled': true,
+      'color': '#2E7D32',
+      'color_shared': true,
+      'shareable': true,
+    },
   ];
 
   final customColors = <Map<String, Object>>[
@@ -300,11 +341,7 @@ class FakeBackend {
         }
         response = registered
             ? {'status': 'authenticated', 'token': 't1'}
-            : {
-                'status': 'registration_required',
-                'email': 'anna@example.de',
-                'invited_families': invitedFamilies,
-              };
+            : {'status': 'registration_required', 'email': 'anna@example.de', 'invited_families': invitedFamilies};
       case '/api/auth/code':
         if (body['code'] != 'ABCD-EFGH-JKLM') {
           return _json({'error': 'Der Code ist ungültig oder abgelaufen.'}, 400);
@@ -338,8 +375,12 @@ class FakeBackend {
         myInvitations.remove(invitation);
         if (path.endsWith('/accept')) {
           extraFamilies.add({
-            'id': invitation['family_id']!, 'name': invitation['family_name']!, 'type': 'friends',
-            'role': 'user', 'is_admin': false, 'color': '',
+            'id': invitation['family_id']!,
+            'name': invitation['family_name']!,
+            'type': 'friends',
+            'role': 'user',
+            'is_admin': false,
+            'color': '',
           });
         }
         response = {'family_id': invitation['family_id']};
@@ -358,9 +399,7 @@ class FakeBackend {
           'custom': customColors,
           if (inUseColors != null) 'in_use': inUseColors,
         };
-      case '/api/families/f1/colors' ||
-          '/api/families/f1/colors/c1' ||
-          '/api/families/f1/colors/c2':
+      case '/api/families/f1/colors' || '/api/families/f1/colors/c1' || '/api/families/f1/colors/c2':
         if (rejectColors) return _json({'error': 'Diese Farbe gibt es bereits.'}, 409);
         writes['${request.method} ${request.url.path}'] = body;
         response = {'id': 'c3'};
@@ -403,7 +442,9 @@ class FakeBackend {
         };
       case '/api/families/f1/invitations/i1/resend':
         if (rejectResend) {
-          return _json({'error': 'An diese Adresse gingen heute schon genug Einladungen. Bitte morgen erneut versuchen.'}, 429);
+          return _json({
+            'error': 'An diese Adresse gingen heute schon genug Einladungen. Bitte morgen erneut versuchen.',
+          }, 429);
         }
         invitationResends++;
         response = <String, dynamic>{};
@@ -504,7 +545,8 @@ class FakeBackend {
         ranges.add((from.toLocal(), to.toLocal()));
         response = [
           for (final row in [...eventRows, if (request.url.queryParameters['all'] == '1') ...hiddenEventRows])
-            if (DateTime.parse(row['start_at'] as String).isBefore(to) && !DateTime.parse(row['end_at'] as String).isBefore(from))
+            if (DateTime.parse(row['start_at'] as String).isBefore(to) &&
+                !DateTime.parse(row['end_at'] as String).isBefore(from))
               {'editable': true, 'source': 'family', 'source_name': 'Müller', ...row},
         ];
       case '/api/families/f1/calendars':
@@ -625,7 +667,12 @@ class FakeBackend {
               'reactions': [],
               'reply': replyTo == null
                   ? null
-                  : {'id': replyTo['id'], 'sender_name': replyTo['sender_name'], 'body': replyTo['body'], 'deleted': false},
+                  : {
+                      'id': replyTo['id'],
+                      'sender_name': replyTo['sender_name'],
+                      'body': replyTo['body'],
+                      'deleted': false,
+                    },
             });
             response = {'id': 'm-new'};
           case ('PUT', final reaction) when reaction.endsWith('/reaction'):
@@ -636,11 +683,18 @@ class FakeBackend {
                 m['reactions'] = emoji.isEmpty
                     ? []
                     : [
-                        {'emoji': emoji, 'count': 1, 'mine': true, 'names': ['Anna']},
+                        {
+                          'emoji': emoji,
+                          'count': 1,
+                          'mine': true,
+                          'names': ['Anna'],
+                        },
                       ];
               }
             }
             response = null;
+          case ('GET', final file) when file.startsWith('attachments/'):
+            return http.Response.bytes(_png, 200, headers: {'content-type': 'image/png'});
           case ('POST', 'attachments'):
             uploads.add(path);
             response = {'id': 'm-file', 'file_id': 'f-file'};
@@ -658,9 +712,11 @@ class FakeBackend {
         }
       case '/api/families/f1/shopping/lists' when request.method == 'GET':
         response = shoppingLists;
-      case final path when request.method == 'GET' && otherShoppingLists.keys.any((f) => path == '/api/families/$f/shopping/lists'):
+      case final path
+          when request.method == 'GET' && otherShoppingLists.keys.any((f) => path == '/api/families/$f/shopping/lists'):
         response = otherShoppingLists[path.split('/')[3]];
-      case final path when request.method == 'GET' && otherShoppingLists.keys.any((f) => path == '/api/families/$f/members'):
+      case final path
+          when request.method == 'GET' && otherShoppingLists.keys.any((f) => path == '/api/families/$f/members'):
         response = {'members': <Object>[], 'invitations': <Object>[], 'former': <Object>[]};
       case '/api/families/f1/shopping/lists/s1/items' when request.method == 'GET':
         response = shoppingItems;
@@ -691,7 +747,13 @@ class FakeBackend {
         writes['${request.method} $path'] = body;
         final comment = shoppingComments.firstWhere((c) => c['id'] == path.split('/').last);
         if (request.method == 'DELETE') {
-          comment.addAll({'body': '', 'deleted': true, 'deleted_by_name': 'Anna', 'can_edit': false, 'can_delete': false});
+          comment.addAll({
+            'body': '',
+            'deleted': true,
+            'deleted_by_name': 'Anna',
+            'can_edit': false,
+            'can_delete': false,
+          });
         } else {
           comment.addAll({'body': ((body as Map)['body'] as String).trim(), 'edited_at': '2026-11-23T12:00:00Z'});
         }
@@ -730,10 +792,7 @@ class FakeBackend {
         final start = before == null ? 0 : shown.indexWhere((a) => a['id'] == before) + 1;
         final limit = int.parse(request.url.queryParameters['limit'] ?? '20');
         final page = shown.skip(start).take(limit).toList();
-        response = {
-          'items': page,
-          'next': start + limit < shown.length ? page.last['id'] : null,
-        };
+        response = {'items': page, 'next': start + limit < shown.length ? page.last['id'] : null};
       default:
         return _json({'error': 'unerwartet: ${request.url.path}'}, 500);
     }
@@ -760,10 +819,19 @@ class FakeBackend {
       'can_write': true,
     },
   ];
+
   /// The shopping lists of circles other than f1, by circle.
   Map<String, List<Map<String, Object?>>> otherShoppingLists = {};
   List<Map<String, Object?>> shoppingItems = [
-    {'id': 'i1', 'name': 'Milch', 'amount': '2 l', 'note': '', 'urgency': 'urgent', 'done': false, 'photo_ids': <String>[]},
+    {
+      'id': 'i1',
+      'name': 'Milch',
+      'amount': '2 l',
+      'note': '',
+      'urgency': 'urgent',
+      'done': false,
+      'photo_ids': <String>[],
+    },
     {'id': 'i2', 'name': 'Brot', 'amount': '', 'note': '', 'urgency': '', 'done': true, 'photo_ids': <String>[]},
   ];
   List<Map<String, Object?>> shoppingArticles = [];
@@ -799,7 +867,15 @@ class FakeBackend {
           return {'id': existing['id']};
         }
         final id = 'i${shoppingItems.length + 1}';
-        shoppingItems.add({'id': id, 'name': data['name'], 'amount': '', 'note': '', 'urgency': '', 'done': false, 'photo_ids': <String>[]});
+        shoppingItems.add({
+          'id': id,
+          'name': data['name'],
+          'amount': '',
+          'note': '',
+          'urgency': '',
+          'done': false,
+          'photo_ids': <String>[],
+        });
         return {'id': id};
       case ('POST', 'lists/s1/items/check'):
         for (final item in shoppingItems.where((i) => i['name'] == data['name'])) {
@@ -808,7 +884,9 @@ class FakeBackend {
         return null;
       case ('PUT', final r) when r.startsWith('items/'):
         final item = shoppingItems.firstWhere((i) => i['id'] == r.substring('items/'.length));
-        item.addAll({for (final key in ['amount', 'note', 'urgency', 'done']) key: data[key]});
+        item.addAll({
+          for (final key in ['amount', 'note', 'urgency', 'done']) key: data[key],
+        });
         return {'id': item['id']};
       case ('POST', 'articles'):
         shoppingArticles.add({'name': data['name'], 'custom': true, 'icon': '', 'category': 'eigene'});
@@ -871,7 +949,9 @@ Future<void> openSettingsPage(WidgetTester tester) async {
   if (tile.evaluate().isNotEmpty) {
     await tester.tap(tile);
   } else {
-    Navigator.of(tester.element(find.byType(DashboardScreen))).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    Navigator.of(
+      tester.element(find.byType(DashboardScreen)),
+    ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
   }
   await tester.pumpAndSettle();
 }
@@ -889,57 +969,65 @@ void main() {
 
   group('Termine', eventTests);
 
-    group('Einladungen', () {
-      final invitation = {'id': 'i1', 'family_id': 'f9', 'family_name': 'Kegelclub', 'family_type': 'friends'};
+  group('Einladungen', () {
+    final invitation = {'id': 'i1', 'family_id': 'f9', 'family_name': 'Kegelclub', 'family_type': 'friends'};
 
-      testWidgets('erscheinen auf dem Dashboard, und erst Beitreten nimmt sie an', (tester) async {
-        final backend = FakeBackend()..myInvitations = [{...invitation}];
-        await pumpApp(tester, backend, MemoryTokens()..token = 't1');
-        expect(find.text('Einladung: Kegelclub'), findsOneWidget);
-        expect(find.textContaining('Freundeskreis lädt dich ein'), findsOneWidget);
-        // Opening the app answered nothing.
-        expect(backend.answered, isEmpty);
+    testWidgets('erscheinen auf dem Dashboard, und erst Beitreten nimmt sie an', (tester) async {
+      final backend = FakeBackend()
+        ..myInvitations = [
+          {...invitation},
+        ];
+      await pumpApp(tester, backend, MemoryTokens()..token = 't1');
+      expect(find.text('Einladung: Kegelclub'), findsOneWidget);
+      expect(find.textContaining('Freundeskreis lädt dich ein'), findsOneWidget);
+      // Opening the app answered nothing.
+      expect(backend.answered, isEmpty);
 
-        await tester.tap(find.text('Beitreten'));
-        await tester.pumpAndSettle();
-        expect(backend.answered, ['/api/invitations/i1/accept']);
-        expect(find.text('Einladung: Kegelclub'), findsNothing);
-        await disposeApp(tester);
-      });
-
-      testWidgets('Ablehnen fragt nach und nimmt sie nicht an', (tester) async {
-        final backend = FakeBackend()..myInvitations = [{...invitation}];
-        await pumpApp(tester, backend, MemoryTokens()..token = 't1');
-        await tester.tap(find.text('Ablehnen'));
-        await tester.pumpAndSettle();
-        expect(find.textContaining('Die Einladung von Kegelclub ablehnen?'), findsOneWidget);
-        await tester.tap(find.text('Abbrechen'));
-        await tester.pumpAndSettle();
-        expect(backend.answered, isEmpty);
-
-        await tester.tap(find.text('Ablehnen'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(FilledButton, 'Ablehnen'));
-        await tester.pumpAndSettle();
-        expect(backend.answered, ['/api/invitations/i1/decline']);
-        expect(find.text('Einladung: Kegelclub'), findsNothing);
-        expect(backend.extraFamilies, isEmpty);
-        await disposeApp(tester);
-      });
-
-      testWidgets('ohne Kreis lässt sich einer Einladung beitreten', (tester) async {
-        final backend = FakeBackend()
-          ..leaveBody = {}
-          ..myInvitations = [{...invitation}];
-        await pumpApp(tester, backend, MemoryTokens()..token = 't1');
-        expect(find.text('Du gehörst noch zu keinem Kreis.'), findsOneWidget);
-        expect(find.text('Einladung: Kegelclub'), findsOneWidget);
-        await tester.tap(find.text('Beitreten'));
-        await tester.pumpAndSettle();
-        expect(backend.answered, ['/api/invitations/i1/accept']);
-        await disposeApp(tester);
-      });
+      await tester.tap(find.text('Beitreten'));
+      await tester.pumpAndSettle();
+      expect(backend.answered, ['/api/invitations/i1/accept']);
+      expect(find.text('Einladung: Kegelclub'), findsNothing);
+      await disposeApp(tester);
     });
+
+    testWidgets('Ablehnen fragt nach und nimmt sie nicht an', (tester) async {
+      final backend = FakeBackend()
+        ..myInvitations = [
+          {...invitation},
+        ];
+      await pumpApp(tester, backend, MemoryTokens()..token = 't1');
+      await tester.tap(find.text('Ablehnen'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Die Einladung von Kegelclub ablehnen?'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(backend.answered, isEmpty);
+
+      await tester.tap(find.text('Ablehnen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Ablehnen'));
+      await tester.pumpAndSettle();
+      expect(backend.answered, ['/api/invitations/i1/decline']);
+      expect(find.text('Einladung: Kegelclub'), findsNothing);
+      expect(backend.extraFamilies, isEmpty);
+      await disposeApp(tester);
+    });
+
+    testWidgets('ohne Kreis lässt sich einer Einladung beitreten', (tester) async {
+      final backend = FakeBackend()
+        ..leaveBody = {}
+        ..myInvitations = [
+          {...invitation},
+        ];
+      await pumpApp(tester, backend, MemoryTokens()..token = 't1');
+      expect(find.text('Du gehörst noch zu keinem Kreis.'), findsOneWidget);
+      expect(find.text('Einladung: Kegelclub'), findsOneWidget);
+      await tester.tap(find.text('Beitreten'));
+      await tester.pumpAndSettle();
+      expect(backend.answered, ['/api/invitations/i1/accept']);
+      await disposeApp(tester);
+    });
+  });
   group('Kalender', calendarTests);
   offlineTests();
 
@@ -1066,7 +1154,10 @@ void main() {
     expect(tester.getBottomRight(version).dx, closeTo(page.right - 16, 1));
     expect(tester.getBottomRight(version).dy, greaterThan(page.bottom - 40));
     // Above what is asked for, so that it is read first.
-    expect(tester.getTopLeft(find.byKey(const Key('beta-notice'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('email'))).dy));
+    expect(
+      tester.getTopLeft(find.byKey(const Key('beta-notice'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('email'))).dy),
+    );
     await disposeApp(tester);
   });
 
@@ -1092,7 +1183,10 @@ void main() {
       await pumpApp(tester, backend, MemoryTokens());
       await enterEmailAndCode(tester, '123456');
       expect(find.textContaining('trittst Müller bei'), findsOneWidget);
-      expect(find.textContaining('Die Einladungen von Kegelclub, Chor kannst du danach in der App annehmen.'), findsOneWidget);
+      expect(
+        find.textContaining('Die Einladungen von Kegelclub, Chor kannst du danach in der App annehmen.'),
+        findsOneWidget,
+      );
       await disposeApp(tester);
     });
 
@@ -1101,7 +1195,10 @@ void main() {
       await tester.enterText(find.byKey(const Key('email')), 'anna@example.de');
       await tester.tap(find.text('Weiter'));
       await tester.pumpAndSettle();
-      expect(find.text('Wir haben eine E-Mail an anna@example.de geschickt. Gib den Code aus der Mail ein.'), findsOneWidget);
+      expect(
+        find.text('Wir haben eine E-Mail an anna@example.de geschickt. Gib den Code aus der Mail ein.'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Link'), findsNothing);
       await disposeApp(tester);
     });
@@ -1240,7 +1337,11 @@ void main() {
       await pumpApp(tester, FakeBackend(), MemoryTokens()..token = 't1');
       expect(find.text('Kommt bald'), findsNWidgets(4));
       for (final title in ['Listen', 'Dokumente', 'Mahlzeiten', 'Besondere Tage']) {
-        expect(find.descendant(of: tile(title), matching: find.text('Kommt bald')), findsOneWidget, reason: title);
+        expect(
+          find.descendant(of: tile(title), matching: find.text('Kommt bald')),
+          findsOneWidget,
+          reason: title,
+        );
         await tester.tap(find.text(title));
         await tester.pumpAndSettle();
         expect(find.byType(BackButton), findsNothing, reason: title);
@@ -1268,8 +1369,16 @@ void main() {
       await disposeApp(tester);
     });
 
-    testWidgets('unten im Dashboard stehen Adresse mit Rolle links und die Version rechts, sonst nirgends', (tester) async {
-      PackageInfo.setMockInitialValues(appName: 'Kintura', packageName: 'kintura', version: '0.0.11', buildNumber: '40', buildSignature: '');
+    testWidgets('unten im Dashboard stehen Adresse mit Rolle links und die Version rechts, sonst nirgends', (
+      tester,
+    ) async {
+      PackageInfo.setMockInitialValues(
+        appName: 'Kintura',
+        packageName: 'kintura',
+        version: '0.0.11',
+        buildNumber: '40',
+        buildSignature: '',
+      );
       final backend = FakeBackend();
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
       final account = find.byKey(const Key('footer-account'));
@@ -1287,7 +1396,15 @@ void main() {
       await disposeApp(tester);
 
       // Without an address of their own, the role alone.
-      await pumpApp(tester, FakeBackend()..managed = true..email = ''..isAdmin = false..role = 'restrict_user', MemoryTokens()..token = 't1');
+      await pumpApp(
+        tester,
+        FakeBackend()
+          ..managed = true
+          ..email = ''
+          ..isAdmin = false
+          ..role = 'restrict_user',
+        MemoryTokens()..token = 't1',
+      );
       expect(tester.widget<Text>(account).data, 'Kind');
       await disposeApp(tester);
     });
@@ -1295,7 +1412,11 @@ void main() {
     testWidgets('Kalender, Einkaufen und Einstellungen sind frei', (tester) async {
       await pumpApp(tester, FakeBackend(), MemoryTokens()..token = 't1');
       for (final title in ['Kalender', 'Einkaufen', 'Verwaltung']) {
-        expect(find.descendant(of: tile(title), matching: find.text('Kommt bald')), findsNothing, reason: title);
+        expect(
+          find.descendant(of: tile(title), matching: find.text('Kommt bald')),
+          findsNothing,
+          reason: title,
+        );
         await tester.tap(find.text(title));
         await tester.pumpAndSettle();
         expect(find.byType(BackButton), findsOneWidget, reason: title);
@@ -1404,10 +1525,7 @@ void main() {
     await tester.tap(find.text('Anlegen'));
     await tester.pumpAndSettle();
 
-    expect(backend.createBody, {
-      'name': 'Oma und Opa',
-      'type': 'relatives',
-    });
+    expect(backend.createBody, {'name': 'Oma und Opa', 'type': 'relatives'});
   });
 
   test('Initialen', () {
@@ -1425,8 +1543,14 @@ void main() {
     await tester.tap(find.byTooltip('Profil'));
     await tester.pumpAndSettle();
     expect(find.text('Dein Profil im Kreis Müller'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('profile-tile')), matching: find.text('anna@example.de')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('profile-tile')), matching: find.byIcon(Icons.edit_outlined)), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('profile-tile')), matching: find.text('anna@example.de')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const Key('profile-tile')), matching: find.byIcon(Icons.edit_outlined)),
+      findsOneWidget,
+    );
     // All of that moved to the page behind it.
     expect(find.text('Geburtstag'), findsNothing);
     expect(find.text('Profilfarbe'), findsNothing);
@@ -1443,7 +1567,10 @@ void main() {
 
     testWidgets('stehen in der gewünschten Reihenfolge nach dem Kreis-Profil', (tester) async {
       final backend = FakeBackend();
-      final session = AppSession(api: ApiClient(client: backend.client, baseUrl: 'http://test'), tokens: MemoryTokens());
+      final session = AppSession(
+        api: ApiClient(client: backend.client, baseUrl: 'http://test'),
+        tokens: MemoryTokens(),
+      );
       activityNotifier = ActivityNotifier(session: session, notifications: _SomeNotifications(), onByDefault: false);
       addTearDown(() => activityNotifier = null);
       await open(tester);
@@ -1511,7 +1638,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('Deine E-Mail-Adresse wurde geändert.'), findsOneWidget);
-        expect(find.descendant(of: find.byKey(const Key('account-email')), matching: find.text('neu@example.de')), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('account-email')), matching: find.text('neu@example.de')),
+          findsOneWidget,
+        );
         await disposeApp(tester);
       });
 
@@ -1634,7 +1764,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    TextField labelled(WidgetTester tester, String label) => tester.widget<TextField>(find.widgetWithText(TextField, label));
+    TextField labelled(WidgetTester tester, String label) =>
+        tester.widget<TextField>(find.widgetWithText(TextField, label));
 
     testWidgets('öffnet eine eigene Seite und speichert alles mit dem Haken', (tester) async {
       final backend = FakeBackend();
@@ -1688,7 +1819,10 @@ void main() {
       await openEdit(tester, backend);
       await tester.tap(find.byTooltip('Adresse aus der Registrierung einfügen'));
       await tester.pump();
-      expect(tester.widget<TextField>(find.byKey(const Key('profile-contact-email'))).controller!.text, 'anna@example.de');
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('profile-contact-email'))).controller!.text,
+        'anna@example.de',
+      );
 
       await tester.tap(find.byTooltip('Speichern'));
       await tester.pumpAndSettle();
@@ -1847,7 +1981,11 @@ void main() {
         await openEdit(tester, FakeBackend()..isAdmin = false);
         tester.view.physicalSize = const Size(320, 640);
         await tester.pumpAndSettle();
-        await tester.dragUntilVisible(find.byKey(const Key('leave-family')), find.byType(ListView), const Offset(0, -300));
+        await tester.dragUntilVisible(
+          find.byKey(const Key('leave-family')),
+          find.byType(ListView),
+          const Offset(0, -300),
+        );
         await tester.pumpAndSettle();
         await tapLeave(tester);
         expect(find.widgetWithText(TextButton, 'Abbrechen'), findsOneWidget);
@@ -1987,17 +2125,11 @@ void main() {
     await tester.tap(find.byTooltip('Speichern'));
     await tester.pumpAndSettle();
     expect(backend.familyColor, '#1565C0');
-    expect(
-      tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundColor,
-      parseHexColor('#1565C0'),
-    );
+    expect(tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundColor, parseHexColor('#1565C0'));
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundColor,
-      parseHexColor('#1565C0'),
-    );
+    expect(tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundColor, parseHexColor('#1565C0'));
   });
 
   testWidgets('Farbwahl zeigt freie Farben als Ring, vergebene gefüllt, die eigene mit Haken', (tester) async {
@@ -2006,9 +2138,15 @@ void main() {
       ..inUseColors = ['#D32F2F', '#1565C0', '#ffa000'];
     await pumpApp(tester, backend, MemoryTokens()..token = 't1');
     await _openProfileEdit(tester);
-    BoxDecoration look(String color, String state) => tester
-        .widget<Container>(find.descendant(of: find.byKey(ValueKey('swatch-$color-$state')), matching: find.byType(Container)).first)
-        .decoration! as BoxDecoration;
+    BoxDecoration look(String color, String state) =>
+        tester
+                .widget<Container>(
+                  find
+                      .descendant(of: find.byKey(ValueKey('swatch-$color-$state')), matching: find.byType(Container))
+                      .first,
+                )
+                .decoration!
+            as BoxDecoration;
 
     // Above the swatches it says what filled means.
     expect(find.text('Farben, die ausgefüllt sind, werden bereits verwendet.'), findsOneWidget);
@@ -2019,7 +2157,10 @@ void main() {
 
     // The own color: filled, with the check.
     expect(look('#D32F2F', 'used').color, parseHexColor('#D32F2F'));
-    expect(find.descendant(of: find.byKey(const ValueKey('swatch-#D32F2F-used')), matching: find.byIcon(Icons.check)), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('swatch-#D32F2F-used')), matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
     // Taken by something else: filled, as before.
     expect(look('#1565C0', 'used').color, parseHexColor('#1565C0'));
     // Free: only a thick ring in the color.
@@ -2038,7 +2179,10 @@ void main() {
   testWidgets('ohne Angabe vom Server sehen alle Farben aus wie bisher', (tester) async {
     await pumpApp(tester, FakeBackend(), MemoryTokens()..token = 't1');
     await _openProfileEdit(tester);
-    expect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.endsWith('-free')), findsNothing);
+    expect(
+      find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.endsWith('-free')),
+      findsNothing,
+    );
     expect(find.byKey(const Key('colors-in-use-hint')), findsNothing);
     await disposeApp(tester);
   });
@@ -2047,7 +2191,9 @@ void main() {
     testWidgets('übernimmt, was ein Admin an Farbe und Erlaubnis ändert, ohne neu zu laden', (tester) async {
       final backend = FakeBackend()..isAdmin = false;
       final session = await pumpApp(tester, backend, MemoryTokens()..token = 't1');
-      Color? avatar() => tester.widget<CircleAvatar>(find.descendant(of: find.byTooltip('Profil'), matching: find.byType(CircleAvatar))).backgroundColor;
+      Color? avatar() => tester
+          .widget<CircleAvatar>(find.descendant(of: find.byTooltip('Profil'), matching: find.byType(CircleAvatar)))
+          .backgroundColor;
       expect(avatar(), isNull);
 
       // Meanwhile an admin gives a color and takes away changing it.
@@ -2144,7 +2290,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byTooltip('Profil'), matching: find.byKey(const ValueKey('avatar-photo'))), findsOneWidget);
+      expect(
+        find.descendant(of: find.byTooltip('Profil'), matching: find.byKey(const ValueKey('avatar-photo'))),
+        findsOneWidget,
+      );
       await disposeApp(tester);
     });
 
@@ -2157,7 +2306,15 @@ void main() {
 
       final backend = FakeBackend()
         ..extraFamilies = [
-          {'id': 'f2', 'name': 'Kegelclub', 'type': 'friends', 'role': 'user', 'is_admin': false, 'color': '', 'avatar': tinyJpegBase64},
+          {
+            'id': 'f2',
+            'name': 'Kegelclub',
+            'type': 'friends',
+            'role': 'user',
+            'is_admin': false,
+            'color': '',
+            'avatar': tinyJpegBase64,
+          },
           {'id': 'f3', 'name': 'Chor', 'type': 'friends', 'role': 'user', 'is_admin': false, 'color': ''},
         ];
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
@@ -2168,7 +2325,13 @@ void main() {
       expect(find.byKey(const Key('avatar-copy-dialog')), findsOneWidget);
       expect(find.byKey(const Key('avatar-copy-f2')), findsOneWidget);
       expect(find.byKey(const Key('avatar-copy-f3')), findsNothing);
-      expect(find.descendant(of: find.byKey(const Key('avatar-copy-f2')), matching: find.byKey(const ValueKey('avatar-photo'))), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('avatar-copy-f2')),
+          matching: find.byKey(const ValueKey('avatar-photo')),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Kegelclub'));
       await tester.pumpAndSettle();
@@ -2183,8 +2346,14 @@ void main() {
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
       await tester.tap(find.text('Familie'));
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byKey(const Key('member-u1')), matching: find.byKey(const ValueKey('avatar-photo'))), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const Key('member-u2')), matching: find.byKey(const ValueKey('avatar-photo'))), findsNothing);
+      expect(
+        find.descendant(of: find.byKey(const Key('member-u1')), matching: find.byKey(const ValueKey('avatar-photo'))),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byKey(const Key('member-u2')), matching: find.byKey(const ValueKey('avatar-photo'))),
+        findsNothing,
+      );
       await tester.tap(find.text('Anna'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('avatar-large')), findsOneWidget);
@@ -2347,7 +2516,12 @@ void main() {
     });
 
     testWidgets('ein unbekannter oder nicht lesbarer Wert startet dunkel', (tester) async {
-      final unknown = await pumpApp(tester, FakeBackend(), MemoryTokens()..token = 't1', themes: MemoryThemes()..mode = 'lila');
+      final unknown = await pumpApp(
+        tester,
+        FakeBackend(),
+        MemoryTokens()..token = 't1',
+        themes: MemoryThemes()..mode = 'lila',
+      );
       expect(unknown.themeMode.value, ThemeMode.dark);
       final themes = MemoryThemes()..broken = true;
       final broken = await pumpApp(tester, FakeBackend(), MemoryTokens()..token = 't1', themes: themes);
@@ -2430,7 +2604,10 @@ void main() {
     expect(find.widgetWithText(Tab, 'Farbverwaltung'), findsNothing);
     expect(find.widgetWithText(Tab, 'Benutzer'), findsNothing);
     // Categories come last.
-    final lefts = [for (final tab in ['Mitglieder', 'Arbeitsgruppe', 'Farben', 'Kategorien']) tester.getTopLeft(find.widgetWithText(Tab, tab)).dx];
+    final lefts = [
+      for (final tab in ['Mitglieder', 'Arbeitsgruppe', 'Farben', 'Kategorien'])
+        tester.getTopLeft(find.widgetWithText(Tab, tab)).dx,
+    ];
     expect(lefts, [...lefts]..sort());
 
     // Mitglieder no longer shows the family itself.
@@ -2554,14 +2731,8 @@ void main() {
 
         expect(find.text('Eigene Farben'), findsOneWidget);
         expect(find.text('Stammfarben'), findsOneWidget);
-        expect(
-          tester.getTopLeft(find.text('Nebel')).dy,
-          lessThan(tester.getTopLeft(find.text('Stammfarben')).dy),
-        );
-        expect(
-          tester.getTopLeft(find.text('Rot')).dy,
-          greaterThan(tester.getTopLeft(find.text('Stammfarben')).dy),
-        );
+        expect(tester.getTopLeft(find.text('Nebel')).dy, lessThan(tester.getTopLeft(find.text('Stammfarben')).dy));
+        expect(tester.getTopLeft(find.text('Rot')).dy, greaterThan(tester.getTopLeft(find.text('Stammfarben')).dy));
 
         final base = find.widgetWithText(ListTile, 'Rot');
         expect(find.descendant(of: base, matching: find.byType(IconButton)), findsNothing);
@@ -2674,9 +2845,7 @@ void main() {
 
         final ben = find.widgetWithText(ListTile, 'Ben');
         expect(
-          tester
-              .widget<CircleAvatar>(find.descendant(of: ben, matching: find.byType(CircleAvatar)))
-              .backgroundColor,
+          tester.widget<CircleAvatar>(find.descendant(of: ben, matching: find.byType(CircleAvatar))).backgroundColor,
           parseHexColor('#D32F2F'),
         );
 
@@ -2822,7 +2991,9 @@ void main() {
         final backend = FakeBackend();
         await openArea(tester, backend, 'Kategorien');
 
-        await tester.tap(find.descendant(of: find.widgetWithText(ListTile, 'Wichtig'), matching: find.byTooltip('Löschen')));
+        await tester.tap(
+          find.descendant(of: find.widgetWithText(ListTile, 'Wichtig'), matching: find.byTooltip('Löschen')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));
         await tester.pumpAndSettle();
@@ -2868,7 +3039,14 @@ void main() {
   });
 
   test('unbekannter Typ gilt als Familie', () {
-    final family = Family.fromJson({'id': 'f', 'name': 'F', 'type': 'neu', 'role': 'user', 'is_admin': false, 'color': ''});
+    final family = Family.fromJson({
+      'id': 'f',
+      'name': 'F',
+      'type': 'neu',
+      'role': 'user',
+      'is_admin': false,
+      'color': '',
+    });
     expect(family.type, FamilyType.family);
   });
 
@@ -3059,7 +3237,9 @@ void main() {
       final backend = FakeBackend();
       backend.members[1]['managed'] = true;
       await openSettings(tester, backend);
-      await tester.tap(find.descendant(of: find.widgetWithText(ListTile, 'Ben'), matching: find.byTooltip('Entfernen')));
+      await tester.tap(
+        find.descendant(of: find.widgetWithText(ListTile, 'Ben'), matching: find.byTooltip('Entfernen')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Ben endgültig löschen?'), findsOneWidget);
       expect(find.textContaining('nicht wiederherstellen'), findsOneWidget);
@@ -3070,7 +3250,9 @@ void main() {
 
     testWidgets('ein Mitglied mit E-Mail wird weiter nur entfernt', (tester) async {
       await openSettings(tester, FakeBackend());
-      await tester.tap(find.descendant(of: find.widgetWithText(ListTile, 'Ben'), matching: find.byTooltip('Entfernen')));
+      await tester.tap(
+        find.descendant(of: find.widgetWithText(ListTile, 'Ben'), matching: find.byTooltip('Entfernen')),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('endgültig'), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Entfernen'), findsOneWidget);
@@ -3662,7 +3844,14 @@ void eventTests() {
 
     for (final (option, rule) in [
       ('Täglich', {'freq': 'day', 'interval': 1}),
-      ('Jeden Wochentag', {'freq': 'week', 'interval': 1, 'weekdays': [1, 2, 3, 4, 5]}),
+      (
+        'Jeden Wochentag',
+        {
+          'freq': 'week',
+          'interval': 1,
+          'weekdays': [1, 2, 3, 4, 5],
+        },
+      ),
       ('Jede Woche', {'freq': 'week', 'interval': 1}),
       ('Alle 2 Wochen', {'freq': 'week', 'interval': 2}),
       ('Jeden Monat', {'freq': 'month', 'interval': 1}),
@@ -3702,7 +3891,11 @@ void eventTests() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Übernehmen'));
       await tester.pumpAndSettle();
-      expect(await saveRule(tester, backend), {'freq': 'week', 'interval': 3, 'weekdays': [other]});
+      expect(await saveRule(tester, backend), {
+        'freq': 'week',
+        'interval': 3,
+        'weekdays': [other],
+      });
       await disposeApp(tester);
     });
 
@@ -3915,7 +4108,9 @@ void eventTests() {
     await tester.pumpAndSettle();
 
     final urls = [
-      for (final image in tester.widgetList<Image>(find.descendant(of: find.byKey(const Key('place-map')), matching: find.byType(Image))))
+      for (final image in tester.widgetList<Image>(
+        find.descendant(of: find.byKey(const Key('place-map')), matching: find.byType(Image)),
+      ))
         (image.image as NetworkImage).url,
     ];
     expect(urls, contains('https://tile.openstreetmap.org/15/17437/11371.png'));
@@ -3939,7 +4134,9 @@ void eventTests() {
     final backend = FakeBackend()..rejectUploads = true;
     final original = EventEditScreen.pickFiles;
     addTearDown(() => EventEditScreen.pickFiles = original);
-    EventEditScreen.pickFiles = () async => [PickedFile('plan.txt', Uint8List.fromList([1, 2, 3]))];
+    EventEditScreen.pickFiles = () async => [
+      PickedFile('plan.txt', Uint8List.fromList([1, 2, 3])),
+    ];
     await _openNewEvent(tester, backend);
 
     await tester.enterText(find.byKey(const Key('event-title')), 'T');
@@ -3973,17 +4170,17 @@ void eventTests() {
   });
 
   group('bestehender Termin', () {
-    Future<void> openExisting(
-      WidgetTester tester,
-      FakeBackend backend, [
-      Map<String, Object?> extra = const {},
-    ]) async {
+    Future<void> openExisting(WidgetTester tester, FakeBackend backend, [Map<String, Object?> extra = const {}]) async {
       final now = DateTime.now().toUtc();
       final detail = _detail(extra);
       backend
         ..eventDetail = detail
         ..eventRows = [
-          {...detail, 'start_at': now.toIso8601String(), 'end_at': now.add(const Duration(minutes: 1)).toIso8601String()},
+          {
+            ...detail,
+            'start_at': now.toIso8601String(),
+            'end_at': now.add(const Duration(minutes: 1)).toIso8601String(),
+          },
         ];
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
       await tester.tap(find.text('Kalender'));
@@ -4070,7 +4267,10 @@ void eventTests() {
 
       await _tapVisible(tester, find.byKey(const Key('event-creator')));
       expect(find.widgetWithText(AppBar, 'Ersteller ändern'), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const Key('creator-u2')), matching: find.byIcon(Icons.check)), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const Key('creator-u2')), matching: find.byIcon(Icons.check)),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('creator-u1')));
       await tester.pumpAndSettle();
 
@@ -4191,7 +4391,8 @@ void eventTests() {
     });
 
     group('Kopfleiste folgt der Auswahl', () {
-      Color? color(WidgetTester tester) => tester.widget<AppBar>(find.widgetWithText(AppBar, 'Neuer Termin')).backgroundColor;
+      Color? color(WidgetTester tester) =>
+          tester.widget<AppBar>(find.widgetWithText(AppBar, 'Neuer Termin')).backgroundColor;
       const calendar = '#BBDEFB';
 
       testWidgets('Mitglied, zweites Mitglied und Alle', (tester) async {
@@ -4241,7 +4442,10 @@ void eventTests() {
       testWidgets('auch beim Bearbeiten', (tester) async {
         final backend = FakeBackend();
         backend.members[2]['color'] = '#1565C0';
-        await openExisting(tester, backend, {'category_id': null, 'participant_ids': ['u3']});
+        await openExisting(tester, backend, {
+          'category_id': null,
+          'participant_ids': ['u3'],
+        });
         AppBar bar() => tester.widget<AppBar>(find.widgetWithText(AppBar, 'Termin').last);
         expect(bar().backgroundColor, parseHexColor('#1565C0'));
         await _tapVisible(tester, find.byKey(const Key('category-k2')));
@@ -4250,7 +4454,9 @@ void eventTests() {
       });
     });
 
-    testWidgets('Sichtbarkeit heißt beim Bearbeiten Teilnehmer und Ersteller, beim Anlegen Dich und Teilnehmer', (tester) async {
+    testWidgets('Sichtbarkeit heißt beim Bearbeiten Teilnehmer und Ersteller, beim Anlegen Dich und Teilnehmer', (
+      tester,
+    ) async {
       await openExisting(tester, FakeBackend());
       expect(find.text('Teilnehmer und Ersteller'), findsOneWidget);
       expect(find.text('Dich und Teilnehmer'), findsNothing);
@@ -4285,9 +4491,26 @@ void eventTests() {
     expect(reminderLabel(2880), '2 Tage vorher');
     expect(recurrenceLabel(null), 'Niemals');
     expect(recurrenceLabel({'freq': 'day', 'interval': 4}), 'Alle 4 Tage');
-    expect(recurrenceLabel({'freq': 'week', 'interval': 1, 'weekdays': [1, 2, 3, 4, 5]}), 'Jeden Wochentag');
-    expect(recurrenceLabel({'freq': 'week', 'interval': 2, 'weekdays': [3]}), 'Alle 2 Wochen am Mi');
-    expect(recurrenceLabel({'freq': 'month', 'interval': 1, 'month_week': -1, 'month_weekday': 5}), 'Jeden Monat am letzten Freitag');
+    expect(
+      recurrenceLabel({
+        'freq': 'week',
+        'interval': 1,
+        'weekdays': [1, 2, 3, 4, 5],
+      }),
+      'Jeden Wochentag',
+    );
+    expect(
+      recurrenceLabel({
+        'freq': 'week',
+        'interval': 2,
+        'weekdays': [3],
+      }),
+      'Alle 2 Wochen am Mi',
+    );
+    expect(
+      recurrenceLabel({'freq': 'month', 'interval': 1, 'month_week': -1, 'month_weekday': 5}),
+      'Jeden Monat am letzten Freitag',
+    );
     expect(recurrenceLabel({'freq': 'year', 'interval': 1}), 'Jedes Jahr');
   });
 }
@@ -4321,10 +4544,19 @@ Future<void> _wheelMonth(WidgetTester tester, int months) async {
 }
 
 /// The calendar behind the panel stays in the tree and has a scrollable of its own.
-Future<void> _scrollPanel(WidgetTester tester, Finder finder) =>
-    tester.scrollUntilVisible(finder, 200, scrollable: find.descendant(of: find.byKey(const Key('calendar-panel')), matching: find.byType(Scrollable)).first);
+Future<void> _scrollPanel(WidgetTester tester, Finder finder) => tester.scrollUntilVisible(
+  finder,
+  200,
+  scrollable: find.descendant(of: find.byKey(const Key('calendar-panel')), matching: find.byType(Scrollable)).first,
+);
 
-Map<String, Object?> _entry(String title, DateTime start, {bool editable = true, String color = '#D32F2F', bool allDay = false}) {
+Map<String, Object?> _entry(
+  String title,
+  DateTime start, {
+  bool editable = true,
+  String color = '#D32F2F',
+  bool allDay = false,
+}) {
   final end = start.add(const Duration(hours: 1));
   return {
     ..._detail({'title': title, 'id': 'e1'}),
@@ -4444,7 +4676,7 @@ void calendarTests() {
       await disposeApp(tester);
     });
 
-      testWidgets('Monat: Scrollen wechselt ihn und lädt, der Titel wählt einen Tag', (tester) async {
+    testWidgets('Monat: Scrollen wechselt ihn und lädt, der Titel wählt einen Tag', (tester) async {
       final backend = FakeBackend();
       backend.calendarPrefs['view'] = 'month';
       final now = DateTime.now();
@@ -4463,8 +4695,11 @@ void calendarTests() {
       await tester.pumpAndSettle();
       expect(find.text(title(1)), findsOneWidget);
       expect(backend.ranges, hasLength(1));
-      expect(tester.getTopLeft(find.byKey(ValueKey(DateTime(now.year, now.month + 1, 1)))).dx,
-          greaterThanOrEqualTo(tester.getTopLeft(pager).dx), reason: 'eingerastet');
+      expect(
+        tester.getTopLeft(find.byKey(ValueKey(DateTime(now.year, now.month + 1, 1)))).dx,
+        greaterThanOrEqualTo(tester.getTopLeft(pager).dx),
+        reason: 'eingerastet',
+      );
 
       // Back again the other way.
       await tester.fling(pager, const Offset(400, 0), 1000);
@@ -4696,7 +4931,11 @@ void calendarTests() {
         final start = startOfWeek(today, DateTime.monday);
         for (var i = 0; i < 7; i++) {
           final day = DateTime(start.year, start.month, start.day + i);
-          expect(find.descendant(of: week, matching: find.text('${day.day}')), findsOneWidget, reason: '$day');
+          expect(
+            find.descendant(of: week, matching: find.text('${day.day}')),
+            findsOneWidget,
+            reason: '$day',
+          );
         }
 
         // Swiped from right to left the week goes on, and the list along with it.
@@ -4756,9 +4995,10 @@ void calendarTests() {
       });
 
       testWidgets('der Monat folgt der Liste beim Scrollen, und Heute holt ihn zurück', (tester) async {
-        final backend = FakeBackend()..eventRows = [
-          for (var i = 0; i < 80; i++) {..._entry('Termin $i', inDays(i * 3)), 'id': 'e$i'},
-        ];
+        final backend = FakeBackend()
+          ..eventRows = [
+            for (var i = 0; i < 80; i++) {..._entry('Termin $i', inDays(i * 3)), 'id': 'e$i'},
+          ];
         await _openCalendar(tester, backend);
         final thisMonth = DateFormat('MMMM yyyy', 'de').format(now);
         expect(find.text(thisMonth), findsOneWidget);
@@ -4770,10 +5010,16 @@ void calendarTests() {
         expect(find.text(thisMonth), findsNothing);
         // The top of the list and the month above it tell the same date.
         final top = tester.getTopLeft(list()).dy;
-        final day = (tester.widgetList<Text>(find.descendant(of: list(), matching: find.byType(Text))).map((text) => text.data ?? ''))
-            .firstWhere((text) => text.contains(', ') && text.contains('.'));
+        final day =
+            (tester
+                    .widgetList<Text>(find.descendant(of: list(), matching: find.byType(Text)))
+                    .map((text) => text.data ?? ''))
+                .firstWhere((text) => text.contains(', ') && text.contains('.'));
         expect(tester.getTopLeft(find.text(day)).dy, lessThan(top + 200));
-        final month = tester.widgetList<Text>(find.byType(Text)).map((text) => text.data ?? '').firstWhere((text) => RegExp(r'^\p{L}+ \d{4}$', unicode: true).hasMatch(text));
+        final month = tester
+            .widgetList<Text>(find.byType(Text))
+            .map((text) => text.data ?? '')
+            .firstWhere((text) => RegExp(r'^\p{L}+ \d{4}$', unicode: true).hasMatch(text));
         expect(day, contains(month.split(' ').first));
 
         await tester.tap(find.byKey(const Key('calendar-today')));
@@ -4855,14 +5101,18 @@ void calendarTests() {
         await tester.pumpAndSettle();
         final target = DateTime(now.year, now.month, day);
         expect(find.textContaining(weekdayDateFormat.format(target)), findsOneWidget);
-        expect(topOf(tester, find.textContaining(weekdayDateFormat.format(target))), closeTo(tester.getTopLeft(list()).dy + 28, 1));
+        expect(
+          topOf(tester, find.textContaining(weekdayDateFormat.format(target))),
+          closeTo(tester.getTopLeft(list()).dy + 28, 1),
+        );
         await disposeApp(tester);
       });
 
       testWidgets('wenige Termine pro Monat: ein Monatswechsel lädt nicht Jahre im Voraus', (tester) async {
-        final backend = FakeBackend()..eventRows = [
-          for (var i = 0; i < 200; i++) {..._entry('Selten $i', inDays(i * 40)), 'id': 's$i'},
-        ];
+        final backend = FakeBackend()
+          ..eventRows = [
+            for (var i = 0; i < 200; i++) {..._entry('Selten $i', inDays(i * 40)), 'id': 's$i'},
+          ];
         await _openCalendar(tester, backend);
         final opened = backend.ranges.length;
         await _wheelMonth(tester, 1);
@@ -4873,11 +5123,14 @@ void calendarTests() {
         await disposeApp(tester);
       });
 
-      testWidgets('Einträge sind in ihrer Farbe gefärbt, mit lesbarem Text und ohne Punkt in der Liste', (tester) async {
-        final backend = FakeBackend()..eventRows = [
-          {..._entry('Dunkel', inDays(0), color: '#1565C0'), 'id': 'd'},
-          {..._entry('Hell', inDays(1), color: '#FDD835'), 'id': 'h'},
-        ];
+      testWidgets('Einträge sind in ihrer Farbe gefärbt, mit lesbarem Text und ohne Punkt in der Liste', (
+        tester,
+      ) async {
+        final backend = FakeBackend()
+          ..eventRows = [
+            {..._entry('Dunkel', inDays(0), color: '#1565C0'), 'id': 'd'},
+            {..._entry('Hell', inDays(1), color: '#FDD835'), 'id': 'h'},
+          ];
         await _openCalendar(tester, backend);
         for (final (title, color, text) in [('Dunkel', '#1565C0', Colors.white), ('Hell', '#FDD835', Colors.black)]) {
           final tile = find.widgetWithText(ListTile, title);
@@ -4894,9 +5147,10 @@ void calendarTests() {
       });
 
       testWidgets('die Uhrzeit steht neben der Farbe und öffnet den Termin genauso', (tester) async {
-        final backend = FakeBackend()..eventRows = [
-          {..._entry('Termin', inDays(0), editable: false, color: '#1565C0'), 'id': 't'},
-        ];
+        final backend = FakeBackend()
+          ..eventRows = [
+            {..._entry('Termin', inDays(0), editable: false, color: '#1565C0'), 'id': 't'},
+          ];
         await _openCalendar(tester, backend);
 
         final time = find.descendant(of: list(), matching: find.text(timeFormat.format(inDays(0))));
@@ -4912,10 +5166,11 @@ void calendarTests() {
 
       testWidgets('ein großer Sprung in der Liste nimmt die Wochen mit', (tester) async {
         final far = DateTime(now.year, now.month - 7, 12);
-        final backend = FakeBackend()..eventRows = [
-          {..._entry('Weit zurück', DateTime(far.year, far.month, far.day, 9)), 'id': 'far'},
-          {..._entry('Danach', DateTime(far.year, far.month + 1, 20, 9)), 'id': 'then'},
-        ];
+        final backend = FakeBackend()
+          ..eventRows = [
+            {..._entry('Weit zurück', DateTime(far.year, far.month, far.day, 9)), 'id': 'far'},
+            {..._entry('Danach', DateTime(far.year, far.month + 1, 20, 9)), 'id': 'then'},
+          ];
         await _openCalendar(tester, backend);
         final title = DateFormat('MMMM yyyy', 'de').format(far);
 
@@ -4935,27 +5190,37 @@ void calendarTests() {
       });
 
       testWidgets('Tage anderer Jahre nennen das Jahr', (tester) async {
-        final backend = FakeBackend()..eventRows = rows({'Nächstes Jahr': DateTime(now.year + 1, 1, 15).difference(today).inDays});
+        final backend = FakeBackend()
+          ..eventRows = rows({'Nächstes Jahr': DateTime(now.year + 1, 1, 15).difference(today).inDays});
         await _openCalendar(tester, backend);
         final next = DateTime(now.year + 1, 1, 15);
-        await tester.scrollUntilVisible(find.text('Nächstes Jahr'), 300, scrollable: find.descendant(of: list(), matching: find.byType(Scrollable)).first);
+        await tester.scrollUntilVisible(
+          find.text('Nächstes Jahr'),
+          300,
+          scrollable: find.descendant(of: list(), matching: find.byType(Scrollable)).first,
+        );
         expect(find.text('${weekdayDateFormat.format(next)} ${now.year + 1}'), findsOneWidget);
         expect(find.textContaining('Heute, ${weekdayDateFormat.format(today)}'), findsAny);
         await disposeApp(tester);
       });
 
       testWidgets('lädt beim Scrollen nach und findet Termine außerhalb des ersten Bereichs', (tester) async {
-        final backend = FakeBackend()..eventRows = [
-          for (var i = 0; i < 80; i++) {..._entry('Termin $i', inDays(i * 3)), 'id': 'e$i'},
-          {..._entry('Weit weg', inDays(320)), 'id': 'far'},
-        ];
+        final backend = FakeBackend()
+          ..eventRows = [
+            for (var i = 0; i < 80; i++) {..._entry('Termin $i', inDays(i * 3)), 'id': 'e$i'},
+            {..._entry('Weit weg', inDays(320)), 'id': 'far'},
+          ];
         await _openCalendar(tester, backend);
         final firstRange = backend.ranges.first;
         expect(firstRange.$2.difference(firstRange.$1).inDays, lessThan(370));
         expect(firstRange.$1.isBefore(today), isTrue);
         expect(firstRange.$2.isAfter(today), isTrue);
 
-        await tester.scrollUntilVisible(find.text('Weit weg'), 400, scrollable: find.descendant(of: list(), matching: find.byType(Scrollable)).first);
+        await tester.scrollUntilVisible(
+          find.text('Weit weg'),
+          400,
+          scrollable: find.descendant(of: list(), matching: find.byType(Scrollable)).first,
+        );
         await tester.pumpAndSettle();
         expect(find.text('Weit weg'), findsOneWidget);
         expect(backend.ranges.length, greaterThan(1));
@@ -4980,14 +5245,15 @@ void calendarTests() {
       testWidgets('lange Termine stehen einmal, der Starttag der Liste nennt sie trotzdem', (tester) async {
         final begin = DateTime(today.year, today.month, today.day - 2);
         final end = DateTime(today.year, today.month, today.day + 5, 23, 59);
-        final backend = FakeBackend()..eventRows = [
-          {
-            ..._entry('Ferien', begin, allDay: true, editable: false),
-            'end_at': end.toUtc().toIso8601String(),
-            'end_local': _localText(end),
-          },
-          {..._entry('Später', inDays(1)), 'id': 'later'},
-        ];
+        final backend = FakeBackend()
+          ..eventRows = [
+            {
+              ..._entry('Ferien', begin, allDay: true, editable: false),
+              'end_at': end.toUtc().toIso8601String(),
+              'end_local': _localText(end),
+            },
+            {..._entry('Später', inDays(1)), 'id': 'later'},
+          ];
         await _openCalendar(tester, backend);
         expect(find.text('Ferien'), findsOneWidget);
         expect(find.textContaining('bis ${dateFormat.format(end)}'), findsOneWidget);
@@ -5031,19 +5297,39 @@ void calendarTests() {
       final now = DateTime.now();
       DateTime at(int hour) => DateTime(now.year, now.month, now.day, hour);
       List<Map<String, Object?>> rows() => [
-        {..._entry('Für alle', at(8)), 'id': 'a', 'source': 'family', 'participants_all': true, 'participant_ids': <String>[]},
-        {..._entry('Nur Ben', at(9)), 'id': 'b', 'source': 'family', 'participants_all': false, 'participant_ids': ['u2']},
-        {..._entry('Nur Cara', at(10)), 'id': 'c', 'source': 'family', 'participants_all': false, 'participant_ids': ['u3']},
+        {
+          ..._entry('Für alle', at(8)),
+          'id': 'a',
+          'source': 'family',
+          'participants_all': true,
+          'participant_ids': <String>[],
+        },
+        {
+          ..._entry('Nur Ben', at(9)),
+          'id': 'b',
+          'source': 'family',
+          'participants_all': false,
+          'participant_ids': ['u2'],
+        },
+        {
+          ..._entry('Nur Cara', at(10)),
+          'id': 'c',
+          'source': 'family',
+          'participants_all': false,
+          'participant_ids': ['u3'],
+        },
         {..._entry('Ferien', at(11)), 'id': 'd', 'source': 'school', 'participants_all': false},
       ];
       Future<void> openFilter(WidgetTester tester) async {
         await tester.tap(find.byKey(const Key('calendar-members')));
         await tester.pumpAndSettle();
       }
+
       Future<void> toggle(WidgetTester tester, String name) async {
         await tester.tap(find.widgetWithText(CheckboxListTile, name));
         await tester.pumpAndSettle();
       }
+
       Future<void> back(WidgetTester tester) async {
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
@@ -5081,7 +5367,10 @@ void calendarTests() {
         expect(find.text('Nur Ben'), findsOneWidget);
         expect(find.text('Nur Cara'), findsNothing);
         expect(find.text('Ferien'), findsNothing);
-        expect(find.descendant(of: find.byKey(const Key('calendar-members')), matching: find.text('1')), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('calendar-members')), matching: find.text('1')),
+          findsOneWidget,
+        );
 
         // It holds in the other views and asks the backend for nothing new.
         await _pickView(tester, 'Tag');
@@ -5112,17 +5401,28 @@ void calendarTests() {
         await back(tester);
         expect(find.text('Nur Ben'), findsOneWidget);
         expect(find.text('Ferien'), findsOneWidget);
-        expect(find.descendant(of: find.byKey(const Key('calendar-members')), matching: find.byType(Text)), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('calendar-members')), matching: find.byType(Text)),
+          findsOneWidget,
+        );
         await disposeApp(tester);
       });
 
-      testWidgets('Manager können alle Einträge anzeigen und bearbeiten, die Mitglieder verschwinden dabei', (tester) async {
+      testWidgets('Manager können alle Einträge anzeigen und bearbeiten, die Mitglieder verschwinden dabei', (
+        tester,
+      ) async {
         final backend = FakeBackend()
           ..isAdmin = false
           ..eventRows = rows()
           ..eventDetail = _detail({'title': 'Geheim'})
           ..hiddenEventRows = [
-            {..._entry('Geheim', at(12)), 'id': 'e1', 'source': 'family', 'participants_all': false, 'participant_ids': ['u2']},
+            {
+              ..._entry('Geheim', at(12)),
+              'id': 'e1',
+              'source': 'family',
+              'participants_all': false,
+              'participant_ids': ['u2'],
+            },
           ];
         await _openCalendar(tester, backend);
         expect(find.text('Geheim'), findsNothing);
@@ -5139,7 +5439,10 @@ void calendarTests() {
         for (final title in ['Geheim', 'Nur Cara', 'Ferien']) {
           expect(find.text(title), findsOneWidget, reason: title);
         }
-        expect(find.descendant(of: find.byKey(const Key('calendar-members')), matching: find.text('Alle')), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('calendar-members')), matching: find.text('Alle')),
+          findsOneWidget,
+        );
 
         // What is hidden otherwise opens like any other event.
         await tester.tap(find.text('Geheim'));
@@ -5197,10 +5500,17 @@ void calendarTests() {
       });
 
       testWidgets('ein Filter, der eine endlose Serie versteckt, lädt nicht endlos nach', (tester) async {
-        final backend = FakeBackend()..eventRows = [
-          for (var i = 0; i < 400; i++)
-            {..._entry('Serie', DateTime(now.year, now.month, now.day + i * 3, 9)), 'id': 'd$i', 'source': 'family', 'participants_all': false, 'participant_ids': ['u2']},
-        ];
+        final backend = FakeBackend()
+          ..eventRows = [
+            for (var i = 0; i < 400; i++)
+              {
+                ..._entry('Serie', DateTime(now.year, now.month, now.day + i * 3, 9)),
+                'id': 'd$i',
+                'source': 'family',
+                'participants_all': false,
+                'participant_ids': ['u2'],
+              },
+          ];
         await _openCalendar(tester, backend);
         await openFilter(tester);
         await toggle(tester, 'Ben');
@@ -5218,7 +5528,10 @@ void calendarTests() {
       final backend = FakeBackend();
       final now = DateTime.now();
       backend.eventRows = [
-        {..._entry('Herbstferien', DateTime(now.year, now.month, now.day), editable: false, allDay: true), 'source': 'school'},
+        {
+          ..._entry('Herbstferien', DateTime(now.year, now.month, now.day), editable: false, allDay: true),
+          'source': 'school',
+        },
       ];
       await _openCalendar(tester, backend);
       await tester.tap(find.text('Herbstferien'));
@@ -5353,12 +5666,17 @@ void calendarTests() {
       Future<FakeBackend> open(WidgetTester tester, [Map<String, Object?> extra = const {}]) async {
         final backend = FakeBackend()
           ..eventRows = [row(extra)]
-          ..eventDetail = {...row(extra), 'participant_ids': ['u2', 'u3'], 'participants_all': false};
+          ..eventDetail = {
+            ...row(extra),
+            'participant_ids': ['u2', 'u3'],
+            'participants_all': false,
+          };
         await _openCalendar(tester, backend);
         await tester.tap(find.text('Zahnarzt'));
         await tester.pumpAndSettle();
         return backend;
       }
+
       Future<void> menu(WidgetTester tester, String item) async {
         await tester.tap(find.byTooltip('Mehr'));
         await tester.pumpAndSettle();
@@ -5367,10 +5685,7 @@ void calendarTests() {
       }
 
       testWidgets('zeigt alles in einer Karte, die Kopfleiste trägt die Farbe des Termins', (tester) async {
-        await open(tester, {
-          'updated_at': start.toUtc().toIso8601String(),
-          'updated_by_name': 'Ben',
-        });
+        await open(tester, {'updated_at': start.toUtc().toIso8601String(), 'updated_by_name': 'Ben'});
         expect(find.widgetWithText(AppBar, 'Termin'), findsOneWidget);
         expect(find.byType(BackButton), findsOneWidget);
         expect(find.byTooltip('Bearbeiten'), findsOneWidget);
@@ -5449,15 +5764,37 @@ void calendarTests() {
         await disposeApp(tester);
       });
 
-      testWidgets('eigene Kommentare lassen sich bearbeiten und löschen, gelöschte bleiben als Hinweis', (tester) async {
+      testWidgets('eigene Kommentare lassen sich bearbeiten und löschen, gelöschte bleiben als Hinweis', (
+        tester,
+      ) async {
         final at = start.toUtc().toIso8601String();
         final backend = await open(tester, {
           'comments': [
-            {'id': 'k1', 'body': 'Bin dabei', 'author_name': 'Anna', 'created_at': at, 'can_edit': true, 'can_delete': true},
-            {'id': 'k2', 'body': 'Ich auch', 'author_name': 'Ben', 'created_at': at, 'can_edit': false, 'can_delete': false},
             {
-              'id': 'k3', 'body': '', 'author_name': 'Carl', 'created_at': at,
-              'deleted': true, 'deleted_by_name': 'Anna', 'can_edit': false, 'can_delete': false,
+              'id': 'k1',
+              'body': 'Bin dabei',
+              'author_name': 'Anna',
+              'created_at': at,
+              'can_edit': true,
+              'can_delete': true,
+            },
+            {
+              'id': 'k2',
+              'body': 'Ich auch',
+              'author_name': 'Ben',
+              'created_at': at,
+              'can_edit': false,
+              'can_delete': false,
+            },
+            {
+              'id': 'k3',
+              'body': '',
+              'author_name': 'Carl',
+              'created_at': at,
+              'deleted': true,
+              'deleted_by_name': 'Anna',
+              'can_edit': false,
+              'can_delete': false,
             },
           ],
         });
@@ -5491,7 +5828,14 @@ void calendarTests() {
         final at = start.toUtc().toIso8601String();
         await open(tester, {
           'comments': [
-            {'id': 'k2', 'body': 'Ich auch', 'author_name': 'Ben', 'created_at': at, 'can_edit': false, 'can_delete': true},
+            {
+              'id': 'k2',
+              'body': 'Ich auch',
+              'author_name': 'Ben',
+              'created_at': at,
+              'can_edit': false,
+              'can_delete': true,
+            },
           ],
         });
         await tester.tap(find.byKey(const ValueKey('comment-menu-k2')));
@@ -5507,7 +5851,12 @@ void calendarTests() {
         await open(tester, {
           'comments': [
             for (var i = 0; i < 60; i++)
-              {'id': 'k$i', 'body': 'Kommentar $i', 'author_name': 'Ben', 'created_at': start.toUtc().toIso8601String()},
+              {
+                'id': 'k$i',
+                'body': 'Kommentar $i',
+                'author_name': 'Ben',
+                'created_at': start.toUtc().toIso8601String(),
+              },
           ],
         });
         final height = tester.getSize(find.byType(Scaffold).last).height;
@@ -5594,7 +5943,8 @@ void calendarTests() {
         expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Kopieren')).onPressed, isNull);
 
         final first = startOfWeek(DateTime(start.year, start.month), DateTime.monday);
-        Finder day(int index) => find.byKey(Key('copy-day-${dateKey(DateTime(first.year, first.month, first.day + index))}'));
+        Finder day(int index) =>
+            find.byKey(Key('copy-day-${dateKey(DateTime(first.year, first.month, first.day + index))}'));
         for (var i = 0; i < 11; i++) {
           await tester.tap(day(i));
           await tester.pump();
@@ -5681,7 +6031,9 @@ void calendarTests() {
         await tester.tap(find.byTooltip('Bearbeiten'));
         await tester.pumpAndSettle();
         backend
-          ..eventRows = [row({'title': 'Kieferorthopäde', 'color': '#FDD835'})]
+          ..eventRows = [
+            row({'title': 'Kieferorthopäde', 'color': '#FDD835'}),
+          ]
           ..eventDetail = row({'title': 'Kieferorthopäde'});
         await _save(tester);
         expect(find.widgetWithText(AppBar, 'Termin'), findsOneWidget);
@@ -5714,7 +6066,8 @@ void calendarTests() {
               selected: selected,
               firstWeekday: DateTime.monday,
               onDay: reports.add,
-              builder: (context, weekStart, month) => Text('${weekStart.year}-${weekStart.month}-${weekStart.day}', key: ValueKey(weekStart)),
+              builder: (context, weekStart, month) =>
+                  Text('${weekStart.year}-${weekStart.month}-${weekStart.day}', key: ValueKey(weekStart)),
             ),
           ),
         ),
@@ -5773,7 +6126,10 @@ void calendarTests() {
     expect(placed.first.startMinute, 540);
 
     // Anything of a day or longer belongs above the hours.
-    final long = CalendarEntry({..._entry('T', DateTime(2026, 3, 10, 12)), 'end_at': DateTime(2026, 3, 13, 12).toUtc().toIso8601String()});
+    final long = CalendarEntry({
+      ..._entry('T', DateTime(2026, 3, 10, 12)),
+      'end_at': DateTime(2026, 3, 13, 12).toUtc().toIso8601String(),
+    });
     expect(long.spansDays, isTrue);
     expect(layoutDay([long], DateTime(2026, 3, 11)), isEmpty);
 
@@ -5786,11 +6142,28 @@ void calendarTests() {
   group('Kalender verwalten', () {
     testWidgets('zeigt Kalender, Verbindungen und Einstellungen', (tester) async {
       await _openManage(tester, FakeBackend());
-      for (final text in ['Meine Kalender', 'Meine Familie', 'Müller', 'Standardkalender', 'Geplante Aufgaben', 'Schulferien', 'Kalender verbinden']) {
+      for (final text in [
+        'Meine Kalender',
+        'Meine Familie',
+        'Müller',
+        'Standardkalender',
+        'Geplante Aufgaben',
+        'Schulferien',
+        'Kalender verbinden',
+      ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       await _scrollPanel(tester, find.text('Kalenderbereinigung'));
-      for (final text in ['Google', 'Outlook', 'Kalender-URL', 'Ereignisse aus ICS importieren', 'Einstellungen', 'Wochennummer anzeigen', 'Wochenbeginn', 'Standard-Erinnerung']) {
+      for (final text in [
+        'Google',
+        'Outlook',
+        'Kalender-URL',
+        'Ereignisse aus ICS importieren',
+        'Einstellungen',
+        'Wochennummer anzeigen',
+        'Wochenbeginn',
+        'Standard-Erinnerung',
+      ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       // The countries belong to the holiday calendar.
@@ -5868,7 +6241,10 @@ void calendarTests() {
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(CheckboxListTile, 'Hessen'));
         await tester.pumpAndSettle();
-        expect(backend.writes['PUT /api/families/f1/calendars/school'], {'enabled': true, 'regions': ['DE-HE']});
+        expect(backend.writes['PUT /api/families/f1/calendars/school'], {
+          'enabled': true,
+          'regions': ['DE-HE'],
+        });
         await disposeApp(tester);
       });
 
@@ -5886,8 +6262,15 @@ void calendarTests() {
       testWidgets('bei einem eigenen Kalender per URL bleibt sie wählbar', (tester) async {
         final backend = FakeBackend()..role = 'user';
         backend.calendars.add({
-          'key': 'feed:x', 'kind': 'feed', 'name': 'Abfall', 'subtitle': 'Kalender-URL', 'enabled': true,
-          'color': '#00897B', 'color_shared': false, 'shareable': false, 'url': 'https://example.de/a.ics',
+          'key': 'feed:x',
+          'kind': 'feed',
+          'name': 'Abfall',
+          'subtitle': 'Kalender-URL',
+          'enabled': true,
+          'color': '#00897B',
+          'color_shared': false,
+          'shareable': false,
+          'url': 'https://example.de/a.ics',
         });
         await _openManage(tester, backend);
         await tester.tap(find.text('Abfall'));
@@ -6017,7 +6400,10 @@ void calendarTests() {
       testWidgets('wählt bei den Schulferien die Bundesländer, aber nicht die Farbe', (tester) async {
         final backend = FakeBackend()..role = 'restrict_user';
         await _openManage(tester, backend);
-        expect(find.descendant(of: find.byKey(const Key('calendar-school')), matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('calendar-school')), matching: find.byIcon(Icons.chevron_right)),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Schulferien'));
         await tester.pumpAndSettle();
         expect(find.text('Farbe'), findsNothing);
@@ -6030,7 +6416,10 @@ void calendarTests() {
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(CheckboxListTile, 'Hessen'));
         await tester.pumpAndSettle();
-        expect(backend.writes['PUT /api/families/f1/calendars/school'], {'enabled': true, 'regions': ['DE-HE']});
+        expect(backend.writes['PUT /api/families/f1/calendars/school'], {
+          'enabled': true,
+          'regions': ['DE-HE'],
+        });
         await disposeApp(tester);
       });
 
@@ -6088,8 +6477,15 @@ void calendarTests() {
     testWidgets('Kalender ohne Freigabe bieten keine an', (tester) async {
       final backend = FakeBackend();
       backend.calendars.add({
-        'key': 'feed:x', 'kind': 'feed', 'name': 'Abfall', 'subtitle': 'Kalender-URL', 'enabled': true,
-        'color': '#00897B', 'color_shared': false, 'shareable': false, 'url': 'https://example.de/a.ics',
+        'key': 'feed:x',
+        'kind': 'feed',
+        'name': 'Abfall',
+        'subtitle': 'Kalender-URL',
+        'enabled': true,
+        'color': '#00897B',
+        'color_shared': false,
+        'shareable': false,
+        'url': 'https://example.de/a.ics',
       });
       await _openManage(tester, backend);
       await tester.tap(find.text('Abfall'));
@@ -6114,7 +6510,10 @@ void calendarTests() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hinzufügen'));
       await tester.pumpAndSettle();
-      expect(backend.writes['POST /api/families/f1/calendar-feeds'], {'name': 'Verein', 'url': 'webcal://example.de/a.ics'});
+      expect(backend.writes['POST /api/families/f1/calendar-feeds'], {
+        'name': 'Verein',
+        'url': 'webcal://example.de/a.ics',
+      });
       expect(find.byKey(const Key('feed-name')), findsNothing);
       expect(find.byKey(const Key('calendar-panel')), findsOneWidget);
       await disposeApp(tester);
@@ -6145,14 +6544,24 @@ void calendarTests() {
       testWidgets('Kalender-URL jetzt aktualisieren meldet: $message', (tester) async {
         final backend = FakeBackend()..feedEvents = events;
         backend.calendars.add({
-          'key': 'feed:x', 'kind': 'feed', 'name': 'Abfall', 'subtitle': 'Kalender-URL', 'enabled': true,
-          'color': '#00897B', 'shareable': false, 'url': 'https://example.de/a.ics',
+          'key': 'feed:x',
+          'kind': 'feed',
+          'name': 'Abfall',
+          'subtitle': 'Kalender-URL',
+          'enabled': true,
+          'color': '#00897B',
+          'shareable': false,
+          'url': 'https://example.de/a.ics',
         });
         await _openManage(tester, backend);
         await tester.tap(find.text('Abfall'));
         await tester.pumpAndSettle();
         // The selectable address brings a scrollable of its own.
-        await tester.scrollUntilVisible(find.text('Jetzt aktualisieren'), 200, scrollable: find.byType(Scrollable).first);
+        await tester.scrollUntilVisible(
+          find.text('Jetzt aktualisieren'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.tap(find.text('Jetzt aktualisieren'));
         await tester.pumpAndSettle();
         expect(find.text(message), findsOneWidget);
@@ -6236,7 +6645,10 @@ void calendarTests() {
       testWidgets('auch die Rolle Kind kommt dorthin, ohne Farbe', (tester) async {
         final backend = FakeBackend()..role = 'restrict_user';
         await _openManage(tester, backend);
-        expect(find.descendant(of: find.byKey(const Key('calendar-holidays')), matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('calendar-holidays')), matching: find.byIcon(Icons.chevron_right)),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Feiertage'));
         await tester.pumpAndSettle();
         expect(find.text('Farbe'), findsNothing);
@@ -6267,12 +6679,17 @@ void calendarTests() {
         await disposeApp(tester);
       });
 
-      testWidgets('ohne Land steht der Kalender in der Liste und führt zur Auswahl, auch für die Rolle Kind', (tester) async {
+      testWidgets('ohne Land steht der Kalender in der Liste und führt zur Auswahl, auch für die Rolle Kind', (
+        tester,
+      ) async {
         final backend = FakeBackend()..role = 'restrict_user';
         backend.calendars.firstWhere((calendar) => calendar['kind'] == 'holidays')['subtitle'] = 'Kein Land ausgewählt';
         backend.calendarPrefs['holiday_countries'] = <String>[];
         await _openManage(tester, backend);
-        expect(find.descendant(of: find.byKey(const Key('calendar-holidays')), matching: find.text('Kein Land ausgewählt')), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('calendar-holidays')), matching: find.text('Kein Land ausgewählt')),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Feiertage'));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('holiday-countries')));
@@ -6361,8 +6778,11 @@ void calendarTests() {
       expect(find.textContaining('endgültig gelöscht'), findsNothing);
       expect(backend.writes['PUT /api/families/f1/calendar-cleanup'], {'months': 1, 'mode': 'manual'});
 
-      await tester.scrollUntilVisible(find.byKey(const Key('cleanup-run')), 100,
-          scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('cleanup-run')),
+        100,
+        scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first,
+      );
       await tester.tap(find.byKey(const Key('cleanup-run')));
       await tester.pumpAndSettle();
       expect(find.textContaining('jetzt für den ganzen Kreis endgültig gelöscht'), findsOneWidget);
@@ -6478,7 +6898,10 @@ void offlineTests() {
       // The colors were never loaded online, so that part says it cannot show them.
       expect(find.textContaining('noch nicht auf dem Gerät gespeichert'), findsOneWidget);
 
-      final retry = find.descendant(of: find.byKey(const Key('offline-banner')), matching: find.text('Erneut versuchen'));
+      final retry = find.descendant(
+        of: find.byKey(const Key('offline-banner')),
+        matching: find.text('Erneut versuchen'),
+      );
       // Trying by hand while still offline says what to check.
       await tester.tap(retry);
       await tester.pumpAndSettle();

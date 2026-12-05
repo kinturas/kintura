@@ -159,8 +159,7 @@ class _PhotoAlbumFormScreenState extends State<PhotoAlbumFormScreen> {
       appBar: AppBar(
         title: Text(_isNew ? 'Neues Album' : 'Album bearbeiten'),
         actions: [
-          if (!_isNew)
-            IconButton(tooltip: 'Album löschen', icon: const Icon(Icons.delete_outline), onPressed: _delete),
+          if (!_isNew) IconButton(tooltip: 'Album löschen', icon: const Icon(Icons.delete_outline), onPressed: _delete),
           TextButton(
             key: const Key('album-form-save'),
             onPressed: _saving ? null : _save,
@@ -213,7 +212,9 @@ class _PhotoAlbumFormScreenState extends State<PhotoAlbumFormScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          _sort == 'asc' ? 'Nach Aufnahmedatum, die ältesten zuerst.' : 'Nach Aufnahmedatum, die neuesten zuerst.',
+                          _sort == 'asc'
+                              ? 'Nach Aufnahmedatum, die ältesten zuerst.'
+                              : 'Nach Aufnahmedatum, die neuesten zuerst.',
                           style: hint,
                         ),
                       ),

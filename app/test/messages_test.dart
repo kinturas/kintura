@@ -4,9 +4,11 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart' show EmojiPicker
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kintura/circle_filter.dart';
 import 'package:kintura/notifications/push.dart';
+import 'package:kintura/screens/chat_picker_screen.dart';
 import 'package:kintura/screens/chat_screen.dart';
 import 'package:kintura/screens/event_edit_screen.dart' show PickedFile;
 import 'package:kintura/screens/messages_screen.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'widget_test.dart' show FakeBackend, MemoryTokens, disposeApp, pumpApp;
 
@@ -458,22 +460,58 @@ void main() {
       await disposeApp(tester);
     });
 
+    testWidgets('ein Bild groß: als Kopie in einen anderen Chat senden oder teilen', (tester) async {
+      final backend = await _openMessages(tester, [_chat('c1', 'Urlaub'), _chat('c2', 'Einkauf')]);
+      backend.chatMessages['c1'] = [
+        _message('m1', '', files: [{'id': 'b1', 'kind': 'photo', 'name': 'strand.png', 'mime': 'image/png', 'size': 70}]),
+      ];
+      final shared = <ShareParams>[];
+      final realShare = sharePicture;
+      sharePicture = (params) async => shared.add(params);
+      addTearDown(() => sharePicture = realShare);
+      await tester.tap(find.text('Urlaub'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('chat-picture-b1')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('photo-send')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('photo-share')));
+      await tester.pumpAndSettle();
+      expect(shared.single.fileNameOverrides, ['strand.png']);
+      expect(shared.single.files!.single.mimeType, 'image/png');
+
+      await tester.tap(find.byKey(const Key('photo-send')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('photo-send-chat')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('chat-pick-c2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Senden'));
+      await tester.pumpAndSettle();
+      expect(backend.writes['POST photos'], {'chat_id': 'c1', 'file_id': 'b1', 'family_id': 'f1'});
+      expect(find.widgetWithText(AppBar, 'Einkauf'), findsOneWidget);
+      await disposeApp(tester);
+    });
+
     testWidgets('Weiterleiten in einen anderen Chat, nicht in einen nur zum Mitlesen', (tester) async {
       final backend = await openChat(tester);
       await menu(tester, 'forward');
       expect(find.text('Weiterleiten an'), findsOneWidget);
-      expect(find.byKey(const ValueKey('forward-c2')), findsOneWidget);
-      expect(find.byKey(const ValueKey('forward-c3')), findsNothing);
-      await tester.enterText(find.byKey(const Key('forward-search')), 'ein');
+      expect(find.byKey(const ValueKey('chat-pick-c2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-pick-c3')), findsNothing);
+      await tester.enterText(find.byKey(const Key('chat-pick-search')), 'ein');
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('forward-c1')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('forward-c2')));
+      expect(find.byKey(const ValueKey('chat-pick-c1')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('chat-pick-c2')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Weiterleiten'));
       await tester.pumpAndSettle();
       expect(backend.writes['POST messages'], {'forward_of': 'm1', 'forward_family_id': 'f1'});
       expect(find.text('An „Einkauf“ weitergeleitet.'), findsOneWidget);
       expect(find.text('Weiterleiten an'), findsNothing);
+      // Now in the chat it went to.
+      expect(find.widgetWithText(AppBar, 'Einkauf'), findsOneWidget);
       await disposeApp(tester);
     });
   });

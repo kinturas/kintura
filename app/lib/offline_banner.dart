@@ -75,10 +75,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
       key: const Key('offline-banner'),
       backgroundColor: scheme.tertiaryContainer,
       leading: Icon(Icons.cloud_off, color: scheme.onTertiaryContainer),
-      content: Text(
-        'Änderungen nicht möglich',
-        style: TextStyle(color: scheme.onTertiaryContainer),
-      ),
+      content: Text('Änderungen nicht möglich', style: TextStyle(color: scheme.onTertiaryContainer)),
       actions: [
         ValueListenableBuilder(
           valueListenable: _retrying,
@@ -106,9 +103,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
           'Der Server ist gerade nicht erreichbar. Prüfe, ob mobile Daten oder WLAN eingeschaltet sind, '
           'und versuche es dann noch einmal.',
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK')),
-        ],
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
       ),
     );
   }

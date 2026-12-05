@@ -334,11 +334,7 @@ class AgendaViewState extends State<AgendaView> {
             style: Theme.of(context).textTheme.titleSmall?.copyWith(color: isToday ? colors.primary : null),
           ),
         ),
-        if (entries.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('Keine Termine an diesem Tag.'),
-          ),
+        if (entries.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Keine Termine an diesem Tag.')),
         for (final entry in entries) _tile(entry),
       ],
     );
@@ -358,7 +354,10 @@ class AgendaViewState extends State<AgendaView> {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          Text(after ? 'Keine weiteren Termine bis $month.' : 'Keine früheren Termine ab $month.', textAlign: TextAlign.center),
+          Text(
+            after ? 'Keine weiteren Termine bis $month.' : 'Keine früheren Termine ab $month.',
+            textAlign: TextAlign.center,
+          ),
           TextButton(
             onPressed: () {
               if (after) {

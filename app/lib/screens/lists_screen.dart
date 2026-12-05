@@ -15,17 +15,11 @@ class _ListsScreenState extends State<ListsScreen> {
 
   Future<void> _add() async {
     final session = SessionScope.of(context);
-    final result = await showDialog<(String, String)>(
-      context: context,
-      builder: (_) => const _NewListDialog(),
-    );
+    final result = await showDialog<(String, String)>(context: context, builder: (_) => const _NewListDialog());
     if (result == null || !mounted) return;
     final ok = await guarded(
       context,
-      () => session.api.post('${session.familyPath}/lists', {
-        'name': result.$1,
-        'kind': result.$2,
-      }),
+      () => session.api.post('${session.familyPath}/lists', {'name': result.$1, 'kind': result.$2}),
     );
     if (ok) _view.currentState?.reload();
   }
@@ -35,38 +29,28 @@ class _ListsScreenState extends State<ListsScreen> {
     final session = SessionScope.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Listen')),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Neue Liste',
-        onPressed: _add,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: FloatingActionButton(tooltip: 'Neue Liste', onPressed: _add, child: const Icon(Icons.add)),
       body: AsyncView<List<dynamic>>(
         key: _view,
-        load: () async =>
-            await session.api.get('${session.familyPath}/lists') as List,
+        load: () async => await session.api.get('${session.familyPath}/lists') as List,
         builder: (context, lists) {
           if (lists.isEmpty) {
             return const EmptyHint(
               icon: Icons.checklist,
-              text: 'Noch keine Listen. Lege zum Beispiel eine Liste für den Hausputz an. Einkaufslisten gibt es unter Einkaufen.',
+              text:
+                  'Noch keine Listen. Lege zum Beispiel eine Liste für den Hausputz an. Einkaufslisten gibt es unter Einkaufen.',
             );
           }
           return ListView(
             children: [
               for (final list in lists)
                 ListTile(
-                  leading: Icon(
-                    list['kind'] == 'shopping'
-                        ? Icons.shopping_cart_outlined
-                        : Icons.task_alt,
-                  ),
+                  leading: Icon(list['kind'] == 'shopping' ? Icons.shopping_cart_outlined : Icons.task_alt),
                   title: Text(list['name'] as String),
                   subtitle: Text('${list['open_items']} offen'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => _ListDetailScreen(list)),
-                    );
+                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ListDetailScreen(list)));
                     _view.currentState?.reload();
                   },
                 ),
@@ -107,14 +91,8 @@ class _NewListDialogState extends State<_NewListDialog> {
         decoration: const InputDecoration(labelText: 'Name'),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, (_name.text.trim(), _kind)),
-          child: const Text('Anlegen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(onPressed: () => Navigator.pop(context, (_name.text.trim(), _kind)), child: const Text('Anlegen')),
       ],
     );
   }
@@ -149,10 +127,7 @@ class _ListDetailScreenState extends State<_ListDetailScreen> {
     final session = SessionScope.of(context);
     final ok = await guarded(
       context,
-      () => session.api.post(
-        '${session.familyPath}/lists/${widget.list['id']}/items',
-        {'title': title},
-      ),
+      () => session.api.post('${session.familyPath}/lists/${widget.list['id']}/items', {'title': title}),
     );
     if (ok) {
       _newItem.clear();
@@ -163,19 +138,13 @@ class _ListDetailScreenState extends State<_ListDetailScreen> {
 
   Future<void> _save(Map<String, dynamic> item) async {
     final session = SessionScope.of(context);
-    await guarded(
-      context,
-      () => session.api.put('${session.familyPath}/items/${item['id']}', item),
-    );
+    await guarded(context, () => session.api.put('${session.familyPath}/items/${item['id']}', item));
     _view.currentState?.reload();
   }
 
   Future<void> _delete(Map<String, dynamic> item) async {
     final session = SessionScope.of(context);
-    await guarded(
-      context,
-      () => session.api.delete('${session.familyPath}/items/${item['id']}'),
-    );
+    await guarded(context, () => session.api.delete('${session.familyPath}/items/${item['id']}'));
     _view.currentState?.reload();
   }
 
@@ -184,12 +153,7 @@ class _ListDetailScreenState extends State<_ListDetailScreen> {
     final navigator = Navigator.of(context);
     if (!await confirm(context, '„${widget.list['name']}“ löschen?')) return;
     if (!mounted) return;
-    final ok = await guarded(
-      context,
-      () => session.api.delete(
-        '${session.familyPath}/lists/${widget.list['id']}',
-      ),
-    );
+    final ok = await guarded(context, () => session.api.delete('${session.familyPath}/lists/${widget.list['id']}'));
     if (ok) navigator.pop();
   }
 
@@ -218,35 +182,19 @@ class _ListDetailScreenState extends State<_ListDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.list['name'] as String),
-        actions: [
-          IconButton(
-            tooltip: 'Liste löschen',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _deleteList,
-          ),
-        ],
+        actions: [IconButton(tooltip: 'Liste löschen', icon: const Icon(Icons.delete_outline), onPressed: _deleteList)],
       ),
       body: Column(
         children: [
           Expanded(
             child: AsyncView<List<dynamic>>(
               key: _view,
-              load: () async => await session.api.get(
-                '${session.familyPath}/lists/${widget.list['id']}/items',
-              ) as List,
+              load: () async => await session.api.get('${session.familyPath}/lists/${widget.list['id']}/items') as List,
               builder: (context, items) {
                 if (items.isEmpty) {
-                  return const EmptyHint(
-                    icon: Icons.playlist_add,
-                    text: 'Diese Liste ist noch leer.',
-                  );
+                  return const EmptyHint(icon: Icons.playlist_add, text: 'Diese Liste ist noch leer.');
                 }
-                return ListView(
-                  children: [
-                    for (final item in items.cast<Map<String, dynamic>>())
-                      _itemTile(item),
-                  ],
-                );
+                return ListView(children: [for (final item in items.cast<Map<String, dynamic>>()) _itemTile(item)]);
               },
             ),
           ),
@@ -259,18 +207,12 @@ class _ListDetailScreenState extends State<_ListDetailScreen> {
                     child: TextField(
                       controller: _newItem,
                       focusNode: _newItemFocus,
-                      decoration: InputDecoration(
-                        labelText: _isTasks ? 'Neue Aufgabe' : 'Neuer Artikel',
-                      ),
+                      decoration: InputDecoration(labelText: _isTasks ? 'Neue Aufgabe' : 'Neuer Artikel'),
                       onSubmitted: (_) => _add(),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: 'Hinzufügen',
-                    icon: const Icon(Icons.add),
-                    onPressed: _add,
-                  ),
+                  IconButton.filled(tooltip: 'Hinzufügen', icon: const Icon(Icons.add), onPressed: _add),
                 ],
               ),
             ),
@@ -284,31 +226,20 @@ class _ListDetailScreenState extends State<_ListDetailScreen> {
     final done = item['done'] as bool;
     final subtitle = _subtitle(item);
     return ListTile(
-      leading: Checkbox(
-        value: done,
-        onChanged: (value) => _save({...item, 'done': value ?? false}),
-      ),
+      leading: Checkbox(value: done, onChanged: (value) => _save({...item, 'done': value ?? false})),
       title: Text(
         item['title'] as String,
         style: done ? const TextStyle(decoration: TextDecoration.lineThrough) : null,
       ),
       subtitle: subtitle == null ? null : Text(subtitle),
       onTap: () => _edit(item),
-      trailing: IconButton(
-        tooltip: 'Löschen',
-        icon: const Icon(Icons.close),
-        onPressed: () => _delete(item),
-      ),
+      trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.close), onPressed: () => _delete(item)),
     );
   }
 }
 
 class _ItemDialog extends StatefulWidget {
-  const _ItemDialog({
-    required this.item,
-    required this.isTask,
-    required this.session,
-  });
+  const _ItemDialog({required this.item, required this.isTask, required this.session});
 
   final Map<String, dynamic> item;
   final bool isTask;
@@ -362,9 +293,7 @@ class _ItemDialogState extends State<_ItemDialog> {
             const SizedBox(height: 16),
             TextField(
               controller: _note,
-              decoration: InputDecoration(
-                labelText: widget.isTask ? 'Notiz' : 'Menge / Notiz',
-              ),
+              decoration: InputDecoration(labelText: widget.isTask ? 'Notiz' : 'Menge / Notiz'),
             ),
             if (widget.isTask) ...[
               const SizedBox(height: 16),
@@ -382,10 +311,7 @@ class _ItemDialogState extends State<_ItemDialog> {
                 items: [
                   const DropdownMenuItem(value: null, child: Text('Niemand')),
                   for (final m in _members)
-                    DropdownMenuItem(
-                      value: m['id'] as String,
-                      child: Text(m['name'] as String),
-                    ),
+                    DropdownMenuItem(value: m['id'] as String, child: Text(m['name'] as String)),
                 ],
                 onChanged: (value) => setState(() => _assignee = value),
               ),
@@ -394,10 +320,7 @@ class _ItemDialogState extends State<_ItemDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(
           onPressed: () => Navigator.pop(context, {
             ...widget.item,

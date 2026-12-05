@@ -242,7 +242,10 @@ class _ShoppingScreenState extends State<ShoppingScreen> with LiveReload {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Einkaufen'),
-          actions: const [CircleFilter(buttonKey: Key('shopping-filter')), SizedBox(width: 8)],
+          actions: const [
+            CircleFilter(buttonKey: Key('shopping-filter')),
+            SizedBox(width: 8),
+          ],
         ),
         body: AsyncView<List<_CircleLists>>(
           key: _view,
@@ -293,7 +296,14 @@ class _ShoppingScreenState extends State<ShoppingScreen> with LiveReload {
 }
 
 class _ListCard extends StatelessWidget {
-  const _ListCard({super.key, required this.list, required this.members, required this.onTap, this.onEdit, this.circle});
+  const _ListCard({
+    super.key,
+    required this.list,
+    required this.members,
+    required this.onTap,
+    this.onEdit,
+    this.circle,
+  });
 
   final Map<String, dynamic> list;
   final List<dynamic> members;

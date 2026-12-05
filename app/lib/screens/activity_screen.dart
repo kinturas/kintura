@@ -20,10 +20,7 @@ final unreadByCircle = ValueNotifier(<String, int>{});
 /// The query of Aktuelles for the circles in view, with [extra] parameters.
 String _activitiesPath(AppSession session, String path, [Map<String, String> extra = const {}]) => Uri(
   path: path,
-  queryParameters: {
-    ...extra,
-    if (!allCircles.value && session.current != null) 'family': session.current!.id,
-  },
+  queryParameters: {...extra, if (!allCircles.value && session.current != null) 'family': session.current!.id},
 ).toString().replaceFirst(RegExp(r'\?$'), '');
 
 /// What every live change may have brought into Aktuelles.
@@ -152,17 +149,38 @@ IconData _iconOf(String kind) => switch (kind) {
   _ => Icons.event,
 };
 
-bool _opensList(String kind) => const {'items_added', 'items_done', 'list_added', 'list_all', 'list_readable', 'list_comment', 'list_comment_edited', 'list_comment_deleted'}.contains(kind);
+bool _opensList(String kind) => const {
+  'items_added',
+  'items_done',
+  'list_added',
+  'list_all',
+  'list_readable',
+  'list_comment',
+  'list_comment_edited',
+  'list_comment_deleted',
+}.contains(kind);
 
 /// Kinds about an event that is still there to open.
-bool _opensEvent(String kind) => const {'event_added', 'event_all', 'event_changed', 'event_removed', 'event_comment', 'event_comment_edited', 'event_comment_deleted'}.contains(kind);
+bool _opensEvent(String kind) => const {
+  'event_added',
+  'event_all',
+  'event_changed',
+  'event_removed',
+  'event_comment',
+  'event_comment_edited',
+  'event_comment_deleted',
+}.contains(kind);
 
 /// Whether entries carry the circle they belong to: only if more than one is in view.
 bool _showsCircles(AppSession session) => allCircles.value && session.families.length > 1;
 
 /// Opens an event that is coming up as the calendar does, in its circle.
-Future<void> openUpcomingEvent(BuildContext context, Map<String, dynamic> event) =>
-    openCircleEvent(context, event['family_id'] as String?, event['id'] as String, startAt: event['start_at'] as String);
+Future<void> openUpcomingEvent(BuildContext context, Map<String, dynamic> event) => openCircleEvent(
+  context,
+  event['family_id'] as String?,
+  event['id'] as String,
+  startAt: event['start_at'] as String,
+);
 
 /// Opens the event [eventId] of the circle [familyId] as the calendar does: the
 /// occurrence that starts at [startAt], or without it the next one of a series, or the
@@ -207,7 +225,8 @@ Future<void> openCircleEvent(BuildContext context, String? familyId, String even
       final first = DateTime.parse(event['start_at'] as String);
       if (event['recurrence'] != null) {
         final now = DateTime.now();
-        entry = await occurrence(now, now.add(const Duration(days: 31))) ??
+        entry =
+            await occurrence(now, now.add(const Duration(days: 31))) ??
             await occurrence(now, now.add(const Duration(days: 366)));
       }
       // A single event, or a series that is over: its first time.
@@ -255,14 +274,17 @@ mixin _ActivityEntries<T extends StatefulWidget> on State<T> {
     final families = {for (final item in items) item['family_id'] as String? ?? session.current!.id};
     await Future.wait([
       for (final family in families)
-        session.api.get('/api/families/$family/members').then((result) {
-          _members[family] = {
-            for (final m in ((result as Map<String, dynamic>)['members'] as List).cast<Map<String, dynamic>>())
-              m['id'] as String: m,
-          };
-        }).catchError((Object _) {
-          // Without the pictures the entries still read.
-        }),
+        session.api
+            .get('/api/families/$family/members')
+            .then((result) {
+              _members[family] = {
+                for (final m in ((result as Map<String, dynamic>)['members'] as List).cast<Map<String, dynamic>>())
+                  m['id'] as String: m,
+              };
+            })
+            .catchError((Object _) {
+              // Without the pictures the entries still read.
+            }),
     ]);
   }
 
@@ -284,8 +306,10 @@ mixin _ActivityEntries<T extends StatefulWidget> on State<T> {
     // A comment opens with the others, over the list: back leads to the list.
     await navigator.push(
       MaterialPageRoute(
-        builder: (_) =>
-            ShoppingScreen(listId: list['id'] as String, showComments: (activity['kind'] as String).startsWith('list_comment')),
+        builder: (_) => ShoppingScreen(
+          listId: list['id'] as String,
+          showComments: (activity['kind'] as String).startsWith('list_comment'),
+        ),
       ),
     );
     if (mounted) await _load();
@@ -310,10 +334,7 @@ mixin _ActivityEntries<T extends StatefulWidget> on State<T> {
         color: actor?['color'] as String? ?? '',
         photo: actor?['avatar'] as String? ?? '',
       ),
-      title: Text(
-        activityText(activity),
-        style: isNew ? const TextStyle(fontWeight: FontWeight.w600) : null,
-      ),
+      title: Text(activityText(activity), style: isNew ? const TextStyle(fontWeight: FontWeight.w600) : null),
       subtitle: Text(activityTime(DateTime.parse(activity['updated_at'] as String))),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -323,11 +344,7 @@ mixin _ActivityEntries<T extends StatefulWidget> on State<T> {
               padding: const EdgeInsets.only(right: 8),
               child: Icon(Icons.circle, size: 10, color: scheme.primary, semanticLabel: 'neu'),
             ),
-          if (circles)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: CircleLabel(family),
-            ),
+          if (circles) Padding(padding: const EdgeInsets.only(right: 8), child: CircleLabel(family)),
           Icon(_iconOf(kind), color: scheme.onSurfaceVariant),
         ],
       ),
@@ -469,7 +486,10 @@ class _ActivityScreenState extends State<ActivityScreen> with LiveReload, _Activ
     return Scaffold(
       appBar: AppBar(
         title: const Text('Aktuelles'),
-        actions: const [CircleFilter(buttonKey: Key('activities-filter')), SizedBox(width: 8)],
+        actions: const [
+          CircleFilter(buttonKey: Key('activities-filter')),
+          SizedBox(width: 8),
+        ],
       ),
       body: !_loaded
           ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
@@ -568,9 +588,11 @@ class _RecentActivitiesScreenState extends State<RecentActivitiesScreen> with Li
   Future<void> _load() async {
     final session = SessionScope.of(context);
     try {
-      final page = await session.api.get(
-        _activitiesPath(session, '/api/activities', {'limit': '${RecentActivitiesScreen.limit}'}),
-      ) as Map<String, dynamic>;
+      final page =
+          await session.api.get(
+                _activitiesPath(session, '/api/activities', {'limit': '${RecentActivitiesScreen.limit}'}),
+              )
+              as Map<String, dynamic>;
       final items = (page['items'] as List).cast<Map<String, dynamic>>();
       await _loadMembers(items);
       if (!mounted) return;
@@ -661,9 +683,9 @@ class _UpcomingEventsScreenState extends State<UpcomingEventsScreen> with LiveRe
   Future<void> _load() async {
     final session = SessionScope.of(context);
     try {
-      final result = await session.api.get(
-        _activitiesPath(session, '/api/activities/upcoming', {'limit': '$_limit'}),
-      ) as Map<String, dynamic>;
+      final result =
+          await session.api.get(_activitiesPath(session, '/api/activities/upcoming', {'limit': '$_limit'}))
+              as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
         _events = (result['items'] as List).cast<Map<String, dynamic>>();

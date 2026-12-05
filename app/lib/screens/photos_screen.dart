@@ -8,7 +8,9 @@ import '../api.dart';
 import '../circle_filter.dart';
 import '../common.dart';
 import '../live_updates.dart';
+import '../photo_cache.dart';
 import '../session.dart';
+import 'chat_picker_screen.dart';
 import 'event_edit_screen.dart' show PickedFile;
 import 'photo_album_form_screen.dart';
 import 'photo_info_screen.dart';
@@ -19,8 +21,23 @@ const _familyKey = '_family';
 
 String _photosPath(String familyId) => '/api/families/$familyId/photos';
 
-/// Thumbnails, which do not change, kept while the app runs.
-final _thumbs = <String, Future<Uint8List>>{};
+/// The long sides in pixels of the versions the server makes to show photos on a
+/// screen, as on the server: a screen gets the smallest that covers it.
+const _viewSides = [1280, 1920, 2560, 3840];
+
+int _viewSide(BuildContext context) {
+  final pixels = MediaQuery.sizeOf(context).longestSide * MediaQuery.devicePixelRatioOf(context);
+  return _viewSides.firstWhere((side) => pixels <= side, orElse: () => _viewSides.last);
+}
+
+/// A photo from the cache or the server: the thumbnail, or with [side] the version for
+/// the screen. Only the download gives the photo itself.
+Future<Uint8List> _loadPhoto(ApiClient api, String familyId, String photoId, {int? side}) {
+  final path = '${_photosPath(familyId)}/images/$photoId';
+  return side == null
+      ? photoCache.load(api, '${familyId}_${photoId}_thumb', '$path/thumb')
+      : photoCache.load(api, '${familyId}_${photoId}_$side', '$path/view?size=$side');
+}
 
 /// When a photo was taken, as it shows: the camera's own clock, or when it came in.
 DateTime? _takenAt(Map<String, dynamic> photo) {
@@ -28,7 +45,7 @@ DateTime? _takenAt(Map<String, dynamic> photo) {
   return taken != null && taken.isUtc ? taken.toLocal() : taken;
 }
 
-/// The photo of a circle, small for grids or as it is.
+/// The photo of a circle, small for grids or, [full], as large as the screen.
 class PhotoImage extends StatefulWidget {
   const PhotoImage({
     super.key,
@@ -54,11 +71,12 @@ class _PhotoImageState extends State<PhotoImage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_bytes != null) return;
-    final api = SessionScope.of(context).api;
-    final path = '${_photosPath(widget.familyId)}/images/${widget.photoId}';
-    _bytes = widget.full ? api.getBytes(path) : _thumbs.putIfAbsent(path, () => api.getBytes('$path/thumb'));
-    // A thumbnail that did not load is asked for again next time.
-    if (!widget.full) _bytes!.then((_) {}, onError: (Object _) => _thumbs.remove(path));
+    _bytes = _loadPhoto(
+      SessionScope.of(context).api,
+      widget.familyId,
+      widget.photoId,
+      side: widget.full ? _viewSide(context) : null,
+    );
   }
 
   @override
@@ -68,9 +86,15 @@ class _PhotoImageState extends State<PhotoImage> {
       if (snapshot.hasError) return const Center(child: Icon(Icons.broken_image_outlined));
       final bytes = snapshot.data;
       if (bytes == null) {
-        return widget.full
-            ? const Center(child: CircularProgressIndicator())
-            : ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+        if (!widget.full) return ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+        // The thumbnail, mostly at hand already, until the large one is there.
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            PhotoImage(familyId: widget.familyId, photoId: widget.photoId, fit: widget.fit),
+            const Center(child: CircularProgressIndicator()),
+          ],
+        );
       }
       return Image.memory(
         bytes,
@@ -394,13 +418,14 @@ class _PhotosScreenState extends State<PhotosScreen> with LiveReload, SingleTick
   }
 }
 
-/// Photos as tiles, each with its circle if asked.
+/// Photos as tiles, each with its circle or who added it if asked.
 class PhotoGrid extends StatelessWidget {
   const PhotoGrid({
     super.key,
     required this.photos,
     required this.onTap,
     this.showCircle = false,
+    this.showOwner = false,
     this.selected,
     this.padding = const EdgeInsets.fromLTRB(4, 4, 4, 96),
   });
@@ -408,6 +433,9 @@ class PhotoGrid extends StatelessWidget {
   final List<Map<String, dynamic>> photos;
   final void Function(int index) onTap;
   final bool showCircle;
+
+  /// Shows who added each photo, as in an album, where only one's own can be added.
+  final bool showOwner;
 
   /// With it, every tile shows whether it is chosen.
   final Set<String>? selected;
@@ -428,6 +456,7 @@ class PhotoGrid extends StatelessWidget {
         final photo = photos[index];
         final id = photo['id'] as String;
         final chosen = selected?.contains(id);
+        final owner = showOwner ? photo['owner_name'] as String? ?? '' : '';
         return InkWell(
           key: ValueKey('photo-$id'),
           onTap: () => onTap(index),
@@ -443,6 +472,26 @@ class PhotoGrid extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(4),
                     border: Border.all(color: scheme.primary, width: 4),
+                  ),
+                ),
+              if (owner.isNotEmpty)
+                Positioned(
+                  left: 4,
+                  right: 4,
+                  bottom: 4,
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Container(
+                      key: ValueKey('photo-owner-$id'),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
+                      child: Text(
+                        owner,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                      ),
+                    ),
                   ),
                 ),
               if (showCircle) Positioned(left: 4, bottom: 4, child: CircleLabel(photo[_familyKey] as String)),
@@ -653,6 +702,7 @@ class _PhotoAlbumScreenState extends State<PhotoAlbumScreen> with LiveReload {
                 )
               : PhotoGrid(
                   photos: photos,
+                  showOwner: true,
                   onTap: (index) async {
                     final changed = await Navigator.of(context).push<bool>(
                       MaterialPageRoute(
@@ -767,10 +817,60 @@ class _PhotoViewerState extends State<PhotoViewer> {
   late int _index = widget.initial;
   bool _changed = false;
 
+  /// Photos around the one shown, nearest first, still to be loaded ahead.
+  var _ahead = <Map<String, dynamic>>[];
+  int _loadingAhead = 0;
+
+  /// How far ahead and back photos are loaded, and how many at once.
+  static const _aheadRange = 20, _aheadAtOnce = 3;
+
+  @override
+  void initState() {
+    super.initState();
+    // After the photo shown has asked for itself.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadAround(_index);
+    });
+  }
+
   @override
   void dispose() {
+    _ahead = [];
     _pages.dispose();
     super.dispose();
+  }
+
+  /// Loads the photos around [index] in the background, so that leafing through them
+  /// waits for none; the next and the previous are made ready to show as well.
+  void _loadAround(int index) {
+    _ahead = [
+      for (var step = 1; step <= _aheadRange; step++)
+        for (final i in [index + step, index - step])
+          if (i >= 0 && i < _photos.length) _photos[i],
+    ];
+    while (_loadingAhead < _aheadAtOnce && _ahead.isNotEmpty) {
+      _loadNext();
+    }
+  }
+
+  void _loadNext() {
+    final photo = _ahead.removeAt(0);
+    final neighbour = (_photos.indexOf(photo) - _index).abs() == 1;
+    _loadingAhead++;
+    _loadPhoto(
+          SessionScope.of(context).api,
+          photo[_familyKey] as String,
+          photo['id'] as String,
+          side: _viewSide(context),
+        )
+        .then((bytes) {
+          if (neighbour && mounted) return precacheImage(MemoryImage(bytes), context);
+        })
+        .catchError((Object _) {})
+        .whenComplete(() {
+          _loadingAhead--;
+          if (mounted && _ahead.isNotEmpty) _loadNext();
+        });
   }
 
   Map<String, dynamic> get _photo => _photos[_index];
@@ -878,6 +978,13 @@ class _PhotoViewerState extends State<PhotoViewer> {
               icon: const Icon(Icons.download),
               onPressed: () => _download(context, _family, _photo['id'] as String),
             ),
+            SendPictureButton(
+              key: ValueKey('send-${_photo['id']}'),
+              name: _photo['name'] as String? ?? 'foto.jpg',
+              preview: PhotoImage(familyId: _family, photoId: _photo['id'] as String),
+              source: {'photo_id': _photo['id'], 'family_id': _family},
+              load: (api) => api.getBytes('${_photosPath(_family)}/images/${_photo['id']}'),
+            ),
             PopupMenuButton<String>(
               key: const Key('photo-menu'),
               onSelected: (value) => switch (value) {
@@ -969,7 +1076,10 @@ class _PhotoViewerState extends State<PhotoViewer> {
   Widget _pageView() => PageView.builder(
     controller: _pages,
     itemCount: _photos.length,
-    onPageChanged: (index) => setState(() => _index = index),
+    onPageChanged: (index) {
+      setState(() => _index = index);
+      _loadAround(index);
+    },
     itemBuilder: (context, index) {
       final photo = _photos[index];
       return InteractiveViewer(

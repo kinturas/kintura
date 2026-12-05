@@ -289,7 +289,8 @@ class ActivityNotifier {
     // In front, the app shows it already.
     if (_inFront) return;
     final fresh = items.where(
-      (item) => item['own'] != true && item['new'] == true && (item['updated_at'] as String? ?? '').compareTo(since) > 0,
+      (item) =>
+          item['own'] != true && item['new'] == true && (item['updated_at'] as String? ?? '').compareTo(since) > 0,
     );
     for (final item in fresh.toList().reversed) {
       await notifications.show(

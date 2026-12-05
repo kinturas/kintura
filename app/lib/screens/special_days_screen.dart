@@ -14,15 +14,15 @@ const _kinds = {
 DateTime nextOccurrence(DateTime date, bool yearly, DateTime today) {
   if (!yearly) return date;
   final thisYear = DateTime(today.year, date.month, date.day);
-  return thisYear.isBefore(today)
-      ? DateTime(today.year + 1, date.month, date.day)
-      : thisYear;
+  return thisYear.isBefore(today) ? DateTime(today.year + 1, date.month, date.day) : thisYear;
 }
 
 String countdown(DateTime next, DateTime today) {
-  final days = DateTime.utc(next.year, next.month, next.day)
-      .difference(DateTime.utc(today.year, today.month, today.day))
-      .inDays;
+  final days = DateTime.utc(
+    next.year,
+    next.month,
+    next.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
   return switch (days) {
     0 => 'Heute',
     1 => 'Morgen',
@@ -56,32 +56,17 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
     final today = DateTime(now.year, now.month, now.day);
     return Scaffold(
       appBar: AppBar(title: const Text('Besondere Tage')),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Neuer Tag',
-        onPressed: _edit,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: FloatingActionButton(tooltip: 'Neuer Tag', onPressed: _edit, child: const Icon(Icons.add)),
       body: AsyncView<List<dynamic>>(
         key: _view,
-        load: () async =>
-            await session.api.get('${session.familyPath}/special-days') as List,
+        load: () async => await session.api.get('${session.familyPath}/special-days') as List,
         builder: (context, rows) {
           if (rows.isEmpty) {
-            return const EmptyHint(
-              icon: Icons.celebration_outlined,
-              text: 'Noch keine besonderen Tage eingetragen.',
-            );
+            return const EmptyHint(icon: Icons.celebration_outlined, text: 'Noch keine besonderen Tage eingetragen.');
           }
           final days = [
             for (final row in rows.cast<Map<String, dynamic>>())
-              (
-                row: row,
-                next: nextOccurrence(
-                  DateTime.parse(row['date'] as String),
-                  row['yearly'] as bool,
-                  today,
-                ),
-              ),
+              (row: row, next: nextOccurrence(DateTime.parse(row['date'] as String), row['yearly'] as bool, today)),
           ];
           // Upcoming days first, past one-time days at the end.
           days.sort((a, b) {
@@ -126,8 +111,7 @@ class _SpecialDayDialogState extends State<_SpecialDayDialog> {
   late final _note = TextEditingController(text: widget.day?['note'] as String?);
   late String _kind = widget.day?['kind'] as String? ?? 'feast';
   late bool _yearly = widget.day?['yearly'] as bool? ?? true;
-  late DateTime _date =
-      DateTime.tryParse(widget.day?['date'] as String? ?? '') ?? DateTime.now();
+  late DateTime _date = DateTime.tryParse(widget.day?['date'] as String? ?? '') ?? DateTime.now();
 
   @override
   void dispose() {
@@ -162,9 +146,7 @@ class _SpecialDayDialogState extends State<_SpecialDayDialog> {
     if (!await confirm(context, 'Eintrag löschen?') || !mounted) return;
     final ok = await guarded(
       context,
-      () => session.api.delete(
-        '${session.familyPath}/special-days/${widget.day!['id']}',
-      ),
+      () => session.api.delete('${session.familyPath}/special-days/${widget.day!['id']}'),
     );
     if (ok) navigator.pop(true);
   }
@@ -186,10 +168,7 @@ class _SpecialDayDialogState extends State<_SpecialDayDialog> {
             DropdownButtonFormField<String>(
               initialValue: _kind,
               decoration: const InputDecoration(labelText: 'Art'),
-              items: [
-                for (final kind in _kinds.entries)
-                  DropdownMenuItem(value: kind.key, child: Text(kind.value.$1)),
-              ],
+              items: [for (final kind in _kinds.entries) DropdownMenuItem(value: kind.key, child: Text(kind.value.$1))],
               onChanged: (value) => setState(() => _kind = value!),
             ),
             const SizedBox(height: 16),
@@ -214,12 +193,8 @@ class _SpecialDayDialogState extends State<_SpecialDayDialog> {
         ),
       ),
       actions: [
-        if (widget.day != null)
-          TextButton(onPressed: _delete, child: const Text('Löschen')),
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Abbrechen'),
-        ),
+        if (widget.day != null) TextButton(onPressed: _delete, child: const Text('Löschen')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
         FilledButton(onPressed: _save, child: const Text('Speichern')),
       ],
     );

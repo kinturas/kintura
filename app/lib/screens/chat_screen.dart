@@ -12,8 +12,8 @@ import '../api.dart';
 import '../common.dart';
 import '../live_updates.dart';
 import '../session.dart';
-import '../circle_filter.dart' show CircleLabel;
 import 'chat_form_screen.dart';
+import 'chat_picker_screen.dart';
 import 'event_edit_screen.dart' show PickedFile;
 import 'messages_screen.dart';
 
@@ -316,9 +316,25 @@ class _ChatScreenState extends State<ChatScreen> with LiveReload {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kopiert.')));
       case 'forward':
         final messenger = ScaffoldMessenger.of(context);
+        final files = (message['attachments'] as List? ?? const []).cast<Map<String, dynamic>>();
+        final preview = body.isNotEmpty ? body : files.map((f) => '📎 ${f['name']}').join(', ');
         final to = await Navigator.of(context).push<String>(
           MaterialPageRoute(
-            builder: (_) => _ForwardScreen(familyId: widget.familyId, message: message),
+            builder: (_) => ChatPickerScreen(
+              title: 'Weiterleiten an',
+              preview: Text(
+                preview,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontStyle: FontStyle.italic),
+              ),
+              question: (name) => 'An „$name“ weiterleiten?',
+              action: 'Weiterleiten',
+              send: (api, chat) => api.post('/api/families/${chat['family_id']}/chats/${chat['id']}/messages', {
+                'forward_of': message['id'],
+                'forward_family_id': widget.familyId,
+              }),
+            ),
           ),
         );
         if (to != null) messenger.showSnackBar(SnackBar(content: Text('An „$to“ weitergeleitet.')));
@@ -361,6 +377,7 @@ class _ChatScreenState extends State<ChatScreen> with LiveReload {
             path: '$_base/attachments/${file['id']}',
             name: file['name'] as String? ?? '',
             onDownload: () => _download(file),
+            source: {'chat_id': widget.chatId, 'file_id': file['id'], 'family_id': widget.familyId},
           ),
         ),
       );
@@ -923,11 +940,14 @@ class _Bubble extends StatelessWidget {
 
 /// A picture of a chat, large, to zoom and to save.
 class _PictureScreen extends StatelessWidget {
-  const _PictureScreen({required this.path, required this.name, required this.onDownload});
+  const _PictureScreen({required this.path, required this.name, required this.onDownload, required this.source});
 
   final String path;
   final String name;
   final VoidCallback onDownload;
+
+  /// The picture, for sending it on into a chat.
+  final Map<String, dynamic> source;
 
   @override
   Widget build(BuildContext context) {
@@ -935,7 +955,19 @@ class _PictureScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(name),
-        actions: [IconButton(tooltip: 'Herunterladen', icon: const Icon(Icons.download), onPressed: onDownload)],
+        actions: [
+          IconButton(tooltip: 'Herunterladen', icon: const Icon(Icons.download), onPressed: onDownload),
+          SendPictureButton(
+            name: name.isEmpty ? 'bild.jpg' : name,
+            preview: FutureBuilder<Uint8List>(
+              future: _picture(session, path),
+              builder: (context, snapshot) =>
+                  snapshot.hasData ? Image.memory(snapshot.data!, fit: BoxFit.cover) : const SizedBox.shrink(),
+            ),
+            source: source,
+            load: (_) => _picture(session, path),
+          ),
+        ],
       ),
       body: FutureBuilder<Uint8List>(
         future: _picture(session, path),
@@ -1150,135 +1182,6 @@ class _Quote extends StatelessWidget {
               icon: const Icon(Icons.close, size: 18),
               onPressed: onClose,
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Picks the chat a message goes on to: any the user writes in, in all circles.
-/// Pops with its name once it is sent.
-class _ForwardScreen extends StatefulWidget {
-  const _ForwardScreen({required this.familyId, required this.message});
-
-  /// The circle the message is in.
-  final String familyId;
-  final Map<String, dynamic> message;
-
-  @override
-  State<_ForwardScreen> createState() => _ForwardScreenState();
-}
-
-class _ForwardScreenState extends State<_ForwardScreen> {
-  final _search = TextEditingController();
-  List<Map<String, dynamic>>? _chats;
-  String? _error;
-  bool _sending = false;
-  bool _started = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _search.addListener(() => setState(() {}));
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final session = SessionScope.of(context);
-    try {
-      final rows = (await session.api.get('/api/chats') as List).cast<Map<String, dynamic>>();
-      if (mounted) setState(() => _chats = rows.where((c) => c['can_write'] == true).toList());
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    }
-  }
-
-  Future<void> _send(Map<String, dynamic> chat) async {
-    if (_sending) return;
-    final name = chat['name'] as String? ?? '';
-    if (!await confirm(context, 'An „$name“ weiterleiten?', action: 'Weiterleiten') || !mounted) return;
-    final session = SessionScope.of(context);
-    final navigator = Navigator.of(context);
-    setState(() => _sending = true);
-    final ok = await guarded(
-      context,
-      () => session.api.post('/api/families/${chat['family_id']}/chats/${chat['id']}/messages', {
-        'forward_of': widget.message['id'],
-        'forward_family_id': widget.familyId,
-      }),
-    );
-    if (!mounted) return;
-    setState(() => _sending = false);
-    if (ok) navigator.pop(name);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final session = SessionScope.of(context);
-    final key = _search.text.trim().toLowerCase();
-    final chats = _chats?.where((c) => (c['name'] as String? ?? '').toLowerCase().contains(key)).toList();
-    final several = session.families.length > 1;
-    final message = widget.message;
-    final files = (message['attachments'] as List? ?? const []).cast<Map<String, dynamic>>();
-    final body = message['body'] as String? ?? '';
-    final preview = body.isNotEmpty ? body : files.map((f) => '📎 ${f['name']}').join(', ');
-    return Scaffold(
-      appBar: AppBar(title: const Text('Weiterleiten an')),
-      body: Column(
-        children: [
-          if (_sending) const LinearProgressIndicator(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                preview,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontStyle: FontStyle.italic),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: TextField(
-              key: const Key('forward-search'),
-              controller: _search,
-              decoration: const InputDecoration(hintText: 'Chat suchen', prefixIcon: Icon(Icons.search), isDense: true),
-            ),
-          ),
-          Expanded(
-            child: chats == null
-                ? Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!))
-                : chats.isEmpty
-                ? const EmptyHint(icon: Icons.chat_bubble_outline, text: 'Kein Chat gefunden.')
-                : ListView(
-                    padding: scrollPadding(context, EdgeInsets.zero),
-                    children: [
-                      for (final chat in chats)
-                        ListTile(
-                          key: ValueKey('forward-${chat['id']}'),
-                          leading: ChatAvatar(chat, radius: 20),
-                          title: Text(chat['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
-                          trailing: several ? CircleLabel(chat['family_id'] as String) : null,
-                          onTap: () => _send(chat),
-                        ),
-                    ],
-                  ),
-          ),
         ],
       ),
     );

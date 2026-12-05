@@ -219,10 +219,19 @@ func (s *Server) removeFile(w http.ResponseWriter, r *http.Request, familyID, id
 	if err := requireAffected(res, err); err != nil {
 		return err
 	}
-	if err := s.files.Delete(context.WithoutCancel(r.Context()), fileKey(familyID, id)); err != nil {
+	if err := s.deleteStored(context.WithoutCancel(r.Context()), fileKey(familyID, id)); err != nil {
 		s.logError(r, http.StatusInternalServerError, "Datei löschen: "+err.Error())
 	}
 	return noContent(w)
+}
+
+// deleteStored deletes a stored file and, for a photo, the versions made to show it.
+func (s *Server) deleteStored(ctx context.Context, key string) error {
+	err := s.files.Delete(ctx, key)
+	for _, side := range photoViewSides {
+		err = errors.Join(err, s.files.Delete(ctx, photoViewKey(key, side)))
+	}
+	return err
 }
 
 // fileKey is where a file lies in the storage: in a folder of its family, named by its id.

@@ -60,8 +60,10 @@ Future<void> showCalendarManagePanel(BuildContext context) {
     ),
     transitionBuilder: (context, animation, _, child) => ClipRect(
       child: SlideTransition(
-        position: Tween(begin: const Offset(1, 0), end: Offset.zero)
-            .animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+        position: Tween(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
         child: child,
       ),
     ),
@@ -194,10 +196,7 @@ class _CalendarManageScreenState extends State<CalendarManageScreen> {
         leading: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Checkbox(
-              value: calendar['enabled'] as bool,
-              onChanged: (value) => _toggle(calendar, value!),
-            ),
+            Checkbox(value: calendar['enabled'] as bool, onChanged: (value) => _toggle(calendar, value!)),
             ColorDot(calendar['color'] as String),
           ],
         ),
@@ -216,10 +215,7 @@ class _CalendarManageScreenState extends State<CalendarManageScreen> {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     return Scaffold(
-      appBar: AppBar(
-        leading: const CloseButton(),
-        title: const Text('Kalender verwalten'),
-      ),
+      appBar: AppBar(leading: const CloseButton(), title: const Text('Kalender verwalten')),
       body: AsyncView<Map<String, dynamic>>(
         key: _view,
         load: () async => await session.api.get('${session.familyPath}/calendars') as Map<String, dynamic>,
@@ -229,7 +225,9 @@ class _CalendarManageScreenState extends State<CalendarManageScreen> {
           final reminder = prefs['default_reminder'] as int;
           final reminders = {
             0: 'Keine Erinnerung',
-            for (final minutes in [...{...reminderChoices, reminder}.where((m) => m > 0)]..sort())
+            for (final minutes in [
+              ...{...reminderChoices, reminder}.where((m) => m > 0),
+            ]..sort())
               minutes: reminderLabel(minutes),
           };
           final cleanup = data['cleanup_months'] as int;
@@ -629,10 +627,7 @@ class _FeedScreenState extends State<_FeedScreen> {
           const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: _valid && !_saving ? _add : null,
-              child: const Text('Hinzufügen'),
-            ),
+            child: FilledButton(onPressed: _valid && !_saving ? _add : null, child: const Text('Hinzufügen')),
           ),
         ],
       ),
@@ -749,7 +744,8 @@ class _CalendarDetailScreenState extends State<_CalendarDetailScreen> {
   }
 
   Future<void> _sendShare() async {
-    final query = 'subject=${Uri.encodeComponent('Kalender „${_calendar['name']}“')}'
+    final query =
+        'subject=${Uri.encodeComponent('Kalender „${_calendar['name']}“')}'
         '&body=${Uri.encodeComponent(_shareUrl!)}';
     await launchUrl(Uri(scheme: 'mailto', query: query));
   }
@@ -860,7 +856,8 @@ class _CalendarDetailScreenState extends State<_CalendarDetailScreen> {
                           const SizedBox(height: 12),
                         ],
                         AsyncView<Map<String, dynamic>>(
-                          load: () async => await session.api.get('${session.familyPath}/colors') as Map<String, dynamic>,
+                          load: () async =>
+                              await session.api.get('${session.familyPath}/colors') as Map<String, dynamic>,
                           builder: (context, colors) => ColorChooser(
                             colors: colors,
                             selected: _color,
@@ -911,8 +908,16 @@ class _CalendarDetailScreenState extends State<_CalendarDetailScreen> {
                         Row(
                           children: [
                             IconButton(tooltip: 'Link kopieren', icon: const Icon(Icons.copy), onPressed: _copyShare),
-                            IconButton(tooltip: 'Link senden', icon: const Icon(Icons.send_outlined), onPressed: _sendShare),
-                            IconButton(tooltip: 'Link löschen', icon: const Icon(Icons.delete_outline), onPressed: _deleteShare),
+                            IconButton(
+                              tooltip: 'Link senden',
+                              icon: const Icon(Icons.send_outlined),
+                              onPressed: _sendShare,
+                            ),
+                            IconButton(
+                              tooltip: 'Link löschen',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: _deleteShare,
+                            ),
                           ],
                         ),
                       ],

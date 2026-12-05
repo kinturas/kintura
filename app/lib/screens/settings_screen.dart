@@ -21,7 +21,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final really = await confirm(
       context,
       '${person['name']} endgültig löschen?',
-      message: 'Das Profil und alle Daten in diesem Kreis werden gelöscht und lassen sich nicht wiederherstellen. '
+      message:
+          'Das Profil und alle Daten in diesem Kreis werden gelöscht und lassen sich nicht wiederherstellen. '
           'Gemeinsame Termine und Listen bleiben für die anderen.',
     );
     if (!really || !mounted) return;
@@ -40,10 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           former: former,
           onSave: (invitation) async {
             final ok = await guarded(context, () async {
-              final result = await session.api.post(
-                '${session.familyPath}/invitations',
-                invitation,
-              );
+              final result = await session.api.post('${session.familyPath}/invitations', invitation);
               if (result['mail_sent'] != true) {
                 messenger.showSnackBar(
                   const SnackBar(
@@ -65,12 +63,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _deleteInvitation(Map<String, dynamic> invitation) async {
     final session = SessionScope.of(context);
-    await guarded(
-      context,
-      () => session.api.delete(
-        '${session.familyPath}/invitations/${invitation['id']}',
-      ),
-    );
+    await guarded(context, () => session.api.delete('${session.familyPath}/invitations/${invitation['id']}'));
     _view.currentState?.reload();
   }
 
@@ -171,10 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (context) => _ManagedScreen(
           session.current!.type,
           onSave: (member) async {
-            final ok = await guarded(
-              context,
-              () => session.api.post('${session.familyPath}/members', member),
-            );
+            final ok = await guarded(context, () => session.api.post('${session.familyPath}/members', member));
             if (ok) _view.currentState?.reload();
             return ok;
           },
@@ -229,8 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             AsyncView<Map<String, dynamic>>(
               key: _view,
-              load: () async =>
-                  await session.api.get('${session.familyPath}/members') as Map<String, dynamic>,
+              load: () async => await session.api.get('${session.familyPath}/members') as Map<String, dynamic>,
               builder: (context, data) {
                 final members = (data['members'] as List).cast<Map<String, dynamic>>();
                 final invitations = (data['invitations'] as List).cast<Map<String, dynamic>>();
@@ -255,9 +244,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     ? '${family.type.label} verlassen'
                                     : 'Entfernen',
                                 icon: Icon(
-                                  member['id'] == session.userId
-                                      ? Icons.logout
-                                      : Icons.person_remove_outlined,
+                                  member['id'] == session.userId ? Icons.logout : Icons.person_remove_outlined,
                                 ),
                                 onPressed: () => _removeMember(member),
                               )
@@ -380,11 +367,7 @@ class _FamilyTabState extends State<_FamilyTab> {
     final session = SessionScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final ok = await guarded(context, () async {
-      await session.api.put(session.familyPath, {
-        'name': _name.text.trim(),
-        'type': _type.name,
-        'color': _color,
-      });
+      await session.api.put(session.familyPath, {'name': _name.text.trim(), 'type': _type.name, 'color': _color});
       await session.refresh();
     });
     if (ok) messenger.showSnackBar(const SnackBar(content: Text('Gespeichert')));
@@ -408,10 +391,7 @@ class _FamilyTabState extends State<_FamilyTab> {
     return ListView(
       padding: scrollPadding(context, const EdgeInsets.all(16)),
       children: [
-        FamilyTypeField(
-          value: _type,
-          onChanged: (type) => setState(() => _type = type),
-        ),
+        FamilyTypeField(value: _type, onChanged: (type) => setState(() => _type = type)),
         const SizedBox(height: 16),
         TextField(
           controller: _name,
@@ -478,10 +458,7 @@ class _RoleFields extends StatelessWidget {
           initialValue: role,
           // A long role name has to fit a narrow dialog on a phone.
           isExpanded: true,
-          decoration: InputDecoration(
-            labelText: roleRequired ? 'Rolle *' : 'Rolle',
-            errorText: roleError,
-          ),
+          decoration: InputDecoration(labelText: roleRequired ? 'Rolle *' : 'Rolle', errorText: roleError),
           items: [
             for (final role in assignableRoles)
               DropdownMenuItem(
@@ -496,9 +473,7 @@ class _RoleFields extends StatelessWidget {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Admin'),
-            subtitle: onAdmin == null
-                ? const Text('Du kannst dir die Admin-Rechte nicht selbst entziehen.')
-                : null,
+            subtitle: onAdmin == null ? const Text('Du kannst dir die Admin-Rechte nicht selbst entziehen.') : null,
             value: isAdmin,
             onChanged: onAdmin,
           ),
@@ -511,12 +486,7 @@ class _RoleFields extends StatelessWidget {
 /// The page of a member or an invitation. It stays open if saving fails, so that
 /// nothing that was entered is lost.
 class _PersonPage extends StatefulWidget {
-  const _PersonPage({
-    required this.title,
-    required this.saveLabel,
-    required this.onSave,
-    required this.children,
-  });
+  const _PersonPage({required this.title, required this.saveLabel, required this.onSave, required this.children});
 
   final String title;
   final String saveLabel;
@@ -548,29 +518,16 @@ class _PersonPageState extends State<_PersonPage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
-          IconButton(
-            tooltip: widget.saveLabel,
-            icon: const Icon(Icons.check),
-            onPressed: _saving ? null : _save,
-          ),
+          IconButton(tooltip: widget.saveLabel, icon: const Icon(Icons.check), onPressed: _saving ? null : _save),
         ],
       ),
-      body: ListView(
-        padding: scrollPadding(context, const EdgeInsets.all(16)),
-        children: widget.children,
-      ),
+      body: ListView(padding: scrollPadding(context, const EdgeInsets.all(16)), children: widget.children),
     );
   }
 }
 
 class _MemberScreen extends StatefulWidget {
-  const _MemberScreen(
-    this.type,
-    this.member, {
-    required this.isSelf,
-    required this.onSave,
-    required this.onLeftPage,
-  });
+  const _MemberScreen(this.type, this.member, {required this.isSelf, required this.onSave, required this.onLeftPage});
 
   final FamilyType type;
   final Map<String, dynamic> member;
@@ -607,9 +564,11 @@ class _MemberScreenState extends State<_MemberScreen> {
         title: 'E-Mail hinzufügen',
         label: 'E-Mail-Adresse',
         requestPath: '${session.familyPath}/members/${widget.member['id']}/email',
-        hint: 'An diese Adresse geht ein Code. Mit ihm wird sie $name zugeordnet. Hat sie schon ein Konto in einem anderen Kreis, '
+        hint:
+            'An diese Adresse geht ein Code. Mit ihm wird sie $name zugeordnet. Hat sie schon ein Konto in einem anderen Kreis, '
             'übernimmt dieses Konto das Mitglied mit allem, was bisher dazu gehört.',
-        warning: 'Bitte sei dir sicher, dass die Adresse stimmt: Wer dieses Postfach liest, meldet sich künftig als $name an '
+        warning:
+            'Bitte sei dir sicher, dass die Adresse stimmt: Wer dieses Postfach liest, meldet sich künftig als $name an '
             'und sieht alles, was $name hier sieht.',
       ),
     );
@@ -619,9 +578,9 @@ class _MemberScreenState extends State<_MemberScreen> {
   }
 
   Future<void> _editProfile() async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ProfileEditScreen(member: widget.member)),
-    );
+    final saved = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => ProfileEditScreen(member: widget.member)));
     if (saved == true && mounted) _close();
   }
 
@@ -646,12 +605,8 @@ class _MemberScreenState extends State<_MemberScreen> {
     return _PersonPage(
       title: widget.member['name'] as String,
       saveLabel: 'Speichern',
-      onSave: () => widget.onSave({
-        'role': _role,
-        'is_admin': _isAdmin,
-        'color': _color,
-        'can_change_color': _canChangeColor,
-      }),
+      onSave: () =>
+          widget.onSave({'role': _role, 'is_admin': _isAdmin, 'color': _color, 'can_change_color': _canChangeColor}),
       children: [
         _RoleFields(
           type: widget.type,
@@ -746,15 +701,12 @@ class _ManagedScreenState extends State<_ManagedScreen> {
           });
           return false;
         }
-        return widget.onSave({
-          'name': name,
-          'role': role,
-          'color': _color,
-          'can_change_color': _canChangeColor,
-        });
+        return widget.onSave({'name': name, 'role': role, 'color': _color, 'can_change_color': _canChangeColor});
       },
       children: [
-        const Text('Für jemanden ohne E-Mail-Adresse, zum Beispiel ein kleines Kind. Anmelden kann sich dieser Benutzer nur mit einem Code, den du für ihn erstellst. Eine Adresse lässt sich später ergänzen.'),
+        const Text(
+          'Für jemanden ohne E-Mail-Adresse, zum Beispiel ein kleines Kind. Anmelden kann sich dieser Benutzer nur mit einem Code, den du für ihn erstellst. Eine Adresse lässt sich später ergänzen.',
+        ),
         const SizedBox(height: 16),
         TextField(
           key: const Key('managed-name'),
@@ -814,6 +766,7 @@ class _InviteScreen extends StatefulWidget {
 
 class _InviteScreenState extends State<_InviteScreen> {
   late final _email = TextEditingController(text: widget.former?['email'] as String?);
+
   /// Nothing is chosen in advance, so that nobody gets a role by accident.
   String? _role;
   bool _roleMissing = false;

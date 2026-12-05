@@ -9,10 +9,7 @@ import 'offline_cache.dart';
 /// Base URL of the backend. Set with `--dart-define=APP_URL=https://...`.
 /// The Android emulator reaches the host machine via http://10.0.2.2:8080.
 /// Empty means the server that delivered the web app.
-const defaultApiUrl = String.fromEnvironment(
-  'APP_URL',
-  defaultValue: 'http://localhost:8080',
-);
+const defaultApiUrl = String.fromEnvironment('APP_URL', defaultValue: 'http://localhost:8080');
 
 class ApiException implements Exception {
   ApiException(this.status, this.message);
@@ -52,10 +49,7 @@ class ApiClient {
   /// True once the server turned this app away as too old (426): it has to be updated.
   final updateRequired = ValueNotifier(false);
 
-  Map<String, String> get headers => {
-    ...clientHeaders,
-    if (token != null) 'Authorization': 'Bearer $token',
-  };
+  Map<String, String> get headers => {...clientHeaders, if (token != null) 'Authorization': 'Bearer $token'};
 
   /// Answers from [cache] when the server cannot be reached and it holds [path].
   Future<dynamic> get(String path) async {
@@ -71,7 +65,10 @@ class ApiClient {
     } on ApiException catch (e) {
       if (e.status != 0 || !keep) rethrow;
       if (cached == null) {
-        throw ApiException(0, 'Keine Verbindung zum Server, und diese Daten sind noch nicht auf dem Gerät gespeichert.');
+        throw ApiException(
+          0,
+          'Keine Verbindung zum Server, und diese Daten sind noch nicht auf dem Gerät gespeichert.',
+        );
       }
       return cached.body.isEmpty ? null : jsonDecode(cached.body);
     }
@@ -83,8 +80,7 @@ class ApiClient {
   static bool _cacheable(String path) =>
       !path.startsWith('/api/places') && !path.startsWith('/api/version') && !path.endsWith('/ics');
 
-  Future<dynamic> post(String path, [Object? body]) =>
-      _send('POST', path, body);
+  Future<dynamic> post(String path, [Object? body]) => _send('POST', path, body);
   Future<dynamic> put(String path, [Object? body]) => _send('PUT', path, body);
   Future<dynamic> delete(String path) => _send('DELETE', path);
 
@@ -109,22 +105,15 @@ class ApiClient {
   Future<dynamic> upload(String path, String filename, Uint8List bytes, {String method = 'POST'}) async {
     final request = http.MultipartRequest(method, Uri.parse('$baseUrl$path'))
       ..headers.addAll(headers)
-      ..files.add(
-        http.MultipartFile.fromBytes('file', bytes, filename: filename),
-      );
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
     final response = await _exchange(request, const Duration(minutes: 5));
     return jsonDecode(response.body);
   }
 
-  Future<http.Response> _exchange(
-    http.BaseRequest request,
-    Duration timeout,
-  ) async {
+  Future<http.Response> _exchange(http.BaseRequest request, Duration timeout) async {
     final http.Response response;
     try {
-      response = await http.Response.fromStream(
-        await _client.send(request),
-      ).timeout(timeout);
+      response = await http.Response.fromStream(await _client.send(request)).timeout(timeout);
     } on http.ClientException {
       throw _unreachable(request, 'Der Server ist nicht erreichbar.');
     } on TimeoutException {

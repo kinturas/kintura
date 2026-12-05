@@ -172,7 +172,8 @@ class _WeekScrollerState extends State<WeekScroller> {
 
   // In UTC, because a day with a time change is not 24 hours long.
   int _weekOf(DateTime day) =>
-      DateTime.utc(day.year, day.month, day.day).difference(DateTime.utc(_base.year, _base.month, _base.day)).inDays ~/ 7;
+      DateTime.utc(day.year, day.month, day.day).difference(DateTime.utc(_base.year, _base.month, _base.day)).inDays ~/
+      7;
 
   DateTime _startOf(int week) => DateTime(_base.year, _base.month, _base.day + week * 7);
 
@@ -381,9 +382,7 @@ class _MonthPagerState extends State<MonthPager> {
     return Listener(
       onPointerSignal: _onWheel,
       child: Column(
-        children: [
-          for (final weekStart in _weeksOf(page)) Expanded(child: widget.builder(context, weekStart, month)),
-        ],
+        children: [for (final weekStart in _weeksOf(page)) Expanded(child: widget.builder(context, weekStart, month))],
       ),
     );
   }
@@ -423,7 +422,10 @@ class _MonthPagerState extends State<MonthPager> {
     if (label == null) return pages;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [_weekLabels(label), Expanded(child: pages)],
+      children: [
+        _weekLabels(label),
+        Expanded(child: pages),
+      ],
     );
   }
 }
@@ -513,8 +515,7 @@ class MonthView extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (final entry in dayEntries.take(shown))
-                  EntryChip(entry: entry, onTap: () => onOpenEntry(entry)),
+                for (final entry in dayEntries.take(shown)) EntryChip(entry: entry, onTap: () => onOpenEntry(entry)),
                 if (shown < dayEntries.length && fit > 0)
                   Text(
                     '+${dayEntries.length - shown}',
@@ -777,12 +778,15 @@ class _TimeGridViewState extends State<TimeGridView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final entry in entries.take(shown))
-            EntryChip(entry: entry, onTap: () => widget.onOpenEntry(entry)),
+          for (final entry in entries.take(shown)) EntryChip(entry: entry, onTap: () => widget.onOpenEntry(entry)),
           if (shown < entries.length)
             SizedBox(
               height: _chipHeight,
-              child: Text('+${entries.length - shown}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+              child: Text(
+                '+${entries.length - shown}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11),
+              ),
             ),
         ],
       ),

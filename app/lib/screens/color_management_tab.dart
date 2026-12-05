@@ -19,10 +19,7 @@ class ColorsTabState extends State<ColorsTab> {
   /// Creates a color, or changes [color] if given.
   Future<void> _edit([Map<String, dynamic>? color]) async {
     final session = SessionScope.of(context);
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (_) => _ColorDialog(color),
-    );
+    final result = await showDialog<Map<String, String>>(context: context, builder: (_) => _ColorDialog(color));
     if (result == null || !mounted) return;
     final path = '${session.familyPath}/colors';
     final ok = await guarded(context, () async {
@@ -40,10 +37,7 @@ class ColorsTabState extends State<ColorsTab> {
   Future<void> _delete(Map<String, dynamic> color) async {
     final session = SessionScope.of(context);
     if (!await confirm(context, '„${color['label']}“ löschen?') || !mounted) return;
-    final ok = await guarded(
-      context,
-      () => session.api.delete('${session.familyPath}/colors/${color['id']}'),
-    );
+    final ok = await guarded(context, () => session.api.delete('${session.familyPath}/colors/${color['id']}'));
     if (ok) _view.currentState?.reload();
   }
 
@@ -64,8 +58,7 @@ class ColorsTabState extends State<ColorsTab> {
         return ListView(
           children: [
             _heading('Eigene Farben'),
-            if (custom.isEmpty && !isAdmin)
-              const ListTile(title: Text('Noch keine eigenen Farben')),
+            if (custom.isEmpty && !isAdmin) const ListTile(title: Text('Noch keine eigenen Farben')),
             for (final color in custom)
               ListTile(
                 key: ValueKey(color['id'] as String),
@@ -83,10 +76,7 @@ class ColorsTabState extends State<ColorsTab> {
                           if (color['used'] == true)
                             const Tooltip(
                               message: 'Wird verwendet',
-                              child: Padding(
-                                padding: EdgeInsets.all(8),
-                                child: Icon(Icons.lock_outline),
-                              ),
+                              child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.lock_outline)),
                             )
                           else
                             IconButton(
@@ -213,17 +203,9 @@ class _ColorDialogState extends State<_ColorDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(
-          onPressed: _valid
-              ? () => Navigator.pop(context, {
-                  'color': _hex.text,
-                  'label': _label.text.trim(),
-                })
-              : null,
+          onPressed: _valid ? () => Navigator.pop(context, {'color': _hex.text, 'label': _label.text.trim()}) : null,
           child: const Text('Speichern'),
         ),
       ],
@@ -263,10 +245,7 @@ class CategoriesTabState extends State<CategoriesTab> {
   Future<void> _delete(Map<String, dynamic> category) async {
     final session = SessionScope.of(context);
     if (!await confirm(context, '„${category['name']}“ löschen?') || !mounted) return;
-    final ok = await guarded(
-      context,
-      () => session.api.delete('${session.familyPath}/categories/${category['id']}'),
-    );
+    final ok = await guarded(context, () => session.api.delete('${session.familyPath}/categories/${category['id']}'));
     if (ok) _view.currentState?.reload();
   }
 
@@ -330,10 +309,7 @@ class CategoriesTabState extends State<CategoriesTab> {
                         category['used'] == true
                             ? const Tooltip(
                                 message: 'Wird von Terminen verwendet',
-                                child: Padding(
-                                  padding: EdgeInsets.all(8),
-                                  child: Icon(Icons.lock_outline),
-                                ),
+                                child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.lock_outline)),
                               )
                             : IconButton(
                                 tooltip: 'Löschen',
@@ -341,10 +317,7 @@ class CategoriesTabState extends State<CategoriesTab> {
                                 onPressed: () => _delete(category),
                               ),
                         const SizedBox(width: 8),
-                        ReorderableDragStartListener(
-                          index: index,
-                          child: const Icon(Icons.drag_handle),
-                        ),
+                        ReorderableDragStartListener(index: index, child: const Icon(Icons.drag_handle)),
                       ],
                     )
                   : null,
@@ -406,17 +379,11 @@ class _CategoryDialogState extends State<_CategoryDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(
           onPressed: _name.text.trim().isEmpty
               ? null
-              : () => Navigator.pop(context, {
-                  'name': _name.text.trim(),
-                  'color': _color,
-                }),
+              : () => Navigator.pop(context, {'name': _name.text.trim(), 'color': _color}),
           child: const Text('Speichern'),
         ),
       ],

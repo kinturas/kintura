@@ -6,28 +6,18 @@ import '../api.dart';
 import '../common.dart';
 import '../session.dart';
 
-Future<void> _pickAndUpload(
-  BuildContext context,
-  String kind,
-  FileType type,
-) async {
+Future<void> _pickAndUpload(BuildContext context, String kind, FileType type) async {
   final session = SessionScope.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final files = await FilePicker.pickFiles(type: type);
   for (final file in files) {
     final length = file.lengthSync() ?? await file.length();
     if (length != null && length > maxUploadBytes) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('${file.name} ist größer als 25 MB.')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('${file.name} ist größer als 25 MB.')));
       continue;
     }
     try {
-      await session.api.upload(
-        '${session.familyPath}/files?kind=$kind',
-        file.name,
-        await file.readAsBytes(),
-      );
+      await session.api.upload('${session.familyPath}/files?kind=$kind', file.name, await file.readAsBytes());
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('${file.name}: ${e.message}')));
     }
@@ -38,10 +28,7 @@ Future<void> _pickAndUpload(
 Future<void> _download(BuildContext context, String fileId) => guarded(context, () async {
   final session = SessionScope.of(context);
   final result = await session.api.post('${session.familyPath}/files/$fileId/link');
-  await launchUrl(
-    Uri.parse(result['url'] as String),
-    mode: LaunchMode.externalApplication,
-  );
+  await launchUrl(Uri.parse(result['url'] as String), mode: LaunchMode.externalApplication);
 });
 
 class DocumentsScreen extends StatefulWidget {
@@ -57,10 +44,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Future<void> _delete(Map<String, dynamic> file) async {
     final session = SessionScope.of(context);
     if (!await confirm(context, '„${file['name']}“ löschen?') || !mounted) return;
-    await guarded(
-      context,
-      () => session.api.delete('${session.familyPath}/files/${file['id']}'),
-    );
+    await guarded(context, () => session.api.delete('${session.familyPath}/files/${file['id']}'));
     _view.currentState?.reload();
   }
 
@@ -79,14 +63,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       ),
       body: AsyncView<List<dynamic>>(
         key: _view,
-        load: () async =>
-            await session.api.get('${session.familyPath}/files?kind=document') as List,
+        load: () async => await session.api.get('${session.familyPath}/files?kind=document') as List,
         builder: (context, files) {
           if (files.isEmpty) {
-            return const EmptyHint(
-              icon: Icons.folder_outlined,
-              text: 'Noch keine Dokumente hochgeladen.',
-            );
+            return const EmptyHint(icon: Icons.folder_outlined, text: 'Noch keine Dokumente hochgeladen.');
           }
           return ListView(
             padding: const EdgeInsets.only(bottom: 88),

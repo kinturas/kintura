@@ -93,8 +93,7 @@ class LiveConnection {
     _wakeUp();
   }
 
-  bool get _canConnect =>
-      !_paused && session.status == SessionStatus.signedIn && session.api.token != null;
+  bool get _canConnect => !_paused && session.status == SessionStatus.signedIn && session.api.token != null;
 
   void _sessionChanged() {
     if (_canConnect) {

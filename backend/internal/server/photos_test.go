@@ -2,12 +2,18 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
+	"net/http"
 	"testing"
+
+	"github.com/kinturas/kintura/backend/internal/storage"
 )
 
 // photoJPEG makes a JPEG of w×h, with an EXIF block saying when it was taken and how it
@@ -78,6 +84,61 @@ func TestPhotoThumbnailIsUpright(t *testing.T) {
 	config, _, err := image.DecodeConfig(bytes.NewReader(thumb))
 	if err != nil || config.Width != 400 || config.Height != 800 {
 		t.Fatalf("thumb %v %v", config, err)
+	}
+}
+
+func TestPhotoViewSide(t *testing.T) {
+	for screen, want := range map[int]int{0: 1280, 800: 1280, 1280: 1280, 1281: 1920, 2400: 2560, 9000: 3840} {
+		if got := photoViewSide(screen); got != want {
+			t.Errorf("%d: %d, want %d", screen, got, want)
+		}
+	}
+}
+
+func TestPhotoViewForTheScreen(t *testing.T) {
+	e := newEnv(t)
+	a := e.register("a@example.de", "A", "F")
+	fid := e.firstFamily(a)
+	b, _ := e.addMember(fid, a, "b@example.de")
+	base := "/api/families/" + fid + "/photos"
+	_, out := e.uploadTo(a, base+"/mine", "weit.jpg", photoJPEG(t, 3000, 1000, "2024:07:14 18:30:05", 6))
+	id := out["id"].(string)
+
+	get := func(token, path string) (int, []byte, http.Header) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, body, res.Header
+	}
+	if status, _, _ := get(b, base+"/images/"+id+"/view?size=1000"); status != 404 {
+		t.Fatalf("b: %d", status)
+	}
+	// Made once for screens up to 1280 pixels, upright and not larger, then kept.
+	for range 2 {
+		status, body, header := get(a, base+"/images/"+id+"/view?size=1000")
+		if status != 200 || header.Get("Cache-Control") != photoCaching {
+			t.Fatalf("view: %d %v", status, header)
+		}
+		config, _, err := image.DecodeConfig(bytes.NewReader(body))
+		if err != nil || config.Width != 426 || config.Height != 1280 {
+			t.Fatalf("view %v %v", config, err)
+		}
+	}
+	viewKey := photoViewKey(e.files.keyOf(id), 1280)
+	if f, _, err := e.server.files.Get(context.Background(), viewKey); err != nil {
+		t.Fatalf("not kept: %v", err)
+	} else {
+		f.Close()
+	}
+	e.expect(204, "DELETE", base+"/mine/"+id, a, nil)
+	if _, _, err := e.server.files.Get(context.Background(), viewKey); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("view left behind: %v", err)
 	}
 }
 
@@ -423,4 +484,48 @@ func TestPhotoInfoAndChanges(t *testing.T) {
 		t.Fatalf("after: %v", rows)
 	}
 	_ = older
+}
+
+func TestSendPhotoToChat(t *testing.T) {
+	e := newEnv(t)
+	anna := e.register("a@example.de", "Anna", "F")
+	fid := e.firstFamily(anna)
+	ben, benID := e.addMember(fid, anna, "b@example.de")
+	base := "/api/families/" + fid
+	direct := e.expect(201, "POST", base+"/chats", anna, obj{"kind": "direct", "user_id": benID})["id"].(string)
+	_, out := e.uploadTo(anna, base+"/photos/mine", "strand.jpg", photoJPEG(t, 40, 30, "", 0))
+	photo := out["id"].(string)
+
+	// Only a photo one sees: Ben's own photos are not Anna's.
+	e.expect(404, "POST", base+"/chats/"+direct+"/photos", ben, obj{"photo_id": photo})
+	sent := e.expect(201, "POST", base+"/chats/"+direct+"/photos", anna, obj{"photo_id": photo})
+	msg := messageByID(t, e, ben, base, direct, sent["id"].(string))
+	files := msg["attachments"].([]any)
+	if len(files) != 1 || files[0].(obj)["kind"] != "photo" || files[0].(obj)["name"] != "strand.jpg" || files[0].(obj)["id"] == photo {
+		t.Fatalf("sent: %v", msg)
+	}
+	// A copy: it stays when the photo goes.
+	e.expect(204, "DELETE", base+"/photos/mine/"+photo, anna, nil)
+	if status, _ := e.getRaw(base+"/chats/"+direct+"/attachments/"+sent["file_id"].(string), ben); status != 200 {
+		t.Fatalf("copy gone: %d", status)
+	}
+
+	// A picture of a chat goes on as well, a document does not.
+	group := e.expect(201, "POST", base+"/chats", anna, obj{"kind": "group", "name": "Alle", "assignees_all": true})["id"].(string)
+	again := e.expect(201, "POST", base+"/chats/"+group+"/photos", ben, obj{"chat_id": direct, "file_id": sent["file_id"]})
+	if again["file_id"] == sent["file_id"] {
+		t.Fatalf("not a copy: %v", again)
+	}
+	_, doc := e.uploadTo(anna, base+"/chats/"+direct+"/attachments", "liste.txt", []byte("Badehose"))
+	e.expect(404, "POST", base+"/chats/"+group+"/photos", anna, obj{"chat_id": direct, "file_id": doc["file_id"]})
+	e.expect(404, "POST", base+"/chats/"+group+"/photos", anna, obj{"chat_id": group, "file_id": sent["file_id"]})
+
+	// From another circle of the user, into a chat of this one.
+	second := e.expect(201, "POST", "/api/families", anna, obj{"name": "Verein", "type": "friends"})["id"].(string)
+	_, out = e.uploadTo(anna, "/api/families/"+second+"/photos/mine", "verein.jpg", photoJPEG(t, 40, 30, "", 0))
+	other := out["id"].(string)
+	e.expect(404, "POST", base+"/chats/"+direct+"/photos", anna, obj{"photo_id": other})
+	e.expect(201, "POST", base+"/chats/"+direct+"/photos", anna, obj{"photo_id": other, "family_id": second})
+	// Ben is not in that circle.
+	e.expect(404, "POST", base+"/chats/"+direct+"/photos", ben, obj{"photo_id": other, "family_id": second})
 }

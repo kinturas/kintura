@@ -267,6 +267,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("DELETE /api/families/{fid}/photos/mine/{id}", s.member(s.deleteMyPhoto))
 	mux.Handle("GET /api/families/{fid}/photos/images/{id}", s.member(s.getPhoto))
 	mux.Handle("GET /api/families/{fid}/photos/images/{id}/thumb", s.member(s.getPhotoThumb))
+	mux.Handle("GET /api/families/{fid}/photos/images/{id}/view", s.member(s.getPhotoView))
 	mux.Handle("POST /api/families/{fid}/photos/images/{id}/link", s.member(s.photoLink))
 	mux.Handle("GET /api/families/{fid}/photos/images/{id}/info", s.member(s.photoInfo))
 	mux.Handle("PUT /api/families/{fid}/photos/images/{id}", s.member(s.updatePhoto))
@@ -357,6 +358,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("DELETE /api/families/{fid}/chats/{id}/messages/{mid}", s.member(s.deleteChatMessage))
 	mux.Handle("PUT /api/families/{fid}/chats/{id}/messages/{mid}/reaction", s.member(s.reactToChatMessage))
 	mux.Handle("POST /api/families/{fid}/chats/{id}/attachments", s.member(s.uploadChatFile))
+	mux.Handle("POST /api/families/{fid}/chats/{id}/photos", s.member(s.sendPhotoToChat))
 	mux.Handle("GET /api/families/{fid}/chats/{id}/attachments/{fileId}", s.member(s.chatFileContent))
 	mux.Handle("POST /api/families/{fid}/chats/{id}/attachments/{fileId}/link", s.member(s.chatFileLink))
 

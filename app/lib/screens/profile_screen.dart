@@ -82,8 +82,10 @@ class ProfileScreen extends StatelessWidget {
               if (!await notifier.setEnabled(want) && want) {
                 messenger.showSnackBar(
                   const SnackBar(
-                    content: Text('Benachrichtigungen sind nicht erlaubt. Du kannst sie in den Einstellungen '
-                        'des Geräts oder Browsers für Kintura erlauben.'),
+                    content: Text(
+                      'Benachrichtigungen sind nicht erlaubt. Du kannst sie in den Einstellungen '
+                      'des Geräts oder Browsers für Kintura erlauben.',
+                    ),
                   ),
                 );
               }
@@ -159,10 +161,7 @@ class ProfileScreen extends StatelessWidget {
                   if (family != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                      child: Text(
-                        'Dein Profil im Kreis ${family.name}',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
+                      child: Text('Dein Profil im Kreis ${family.name}', style: Theme.of(context).textTheme.titleSmall),
                     ),
                   ListTile(
                     key: const Key('profile-tile'),
@@ -178,11 +177,7 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.logout),
-              title: const Text('Abmelden'),
-              onTap: session.signOut,
-            ),
+            ListTile(leading: const Icon(Icons.logout), title: const Text('Abmelden'), onTap: session.signOut),
           ],
         ),
       ),
@@ -199,11 +194,6 @@ class _LaterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      enabled: false,
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: const Text('Kommt später'),
-    );
+    return ListTile(enabled: false, leading: Icon(icon), title: Text(title), subtitle: const Text('Kommt später'));
   }
 }

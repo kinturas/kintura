@@ -59,10 +59,7 @@ class _LoginCodeDialogState extends State<LoginCodeDialog> {
           icon: Icon(_copied ? Icons.check : Icons.copy),
           label: Text(_copied ? 'Kopiert' : 'Kopieren'),
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Fertig'),
-        ),
+        FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Fertig')),
       ],
     );
   }
@@ -105,10 +102,7 @@ class _InvitationCodeDialogState extends State<InvitationCodeDialog> {
     String? error;
     var askName = _askName;
     try {
-      final result = await session.api.post(widget.confirmPath, {
-        'code': _code.text.trim(),
-        'name': _name.text.trim(),
-      });
+      final result = await session.api.post(widget.confirmPath, {'code': _code.text.trim(), 'name': _name.text.trim()});
       if (result['status'] == 'joined') {
         navigator.pop(true);
         return;
@@ -138,7 +132,9 @@ class _InvitationCodeDialogState extends State<InvitationCodeDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!_askName) ...[
-                Text('Die Einladungsmail an ${widget.email} enthält einen Code. Mit ihm nimmst du die Person direkt auf.'),
+                Text(
+                  'Die Einladungsmail an ${widget.email} enthält einen Code. Mit ihm nimmst du die Person direkt auf.',
+                ),
                 const SizedBox(height: 16),
                 TextField(
                   key: const Key('invitation-code'),
@@ -165,14 +161,8 @@ class _InvitationCodeDialogState extends State<InvitationCodeDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _confirm,
-          child: const Text('Bestätigen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(onPressed: _busy ? null : _confirm, child: const Text('Bestätigen')),
       ],
     );
   }
@@ -276,16 +266,15 @@ class _EmailCodeDialogState extends State<EmailCodeDialog> {
                   Container(
                     key: const Key('email-warning'),
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: scheme.errorContainer,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                    decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(8)),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
                         const SizedBox(width: 12),
-                        Expanded(child: Text(warning, style: TextStyle(color: scheme.onErrorContainer))),
+                        Expanded(
+                          child: Text(warning, style: TextStyle(color: scheme.onErrorContainer)),
+                        ),
                       ],
                     ),
                   ),
@@ -316,10 +305,7 @@ class _EmailCodeDialogState extends State<EmailCodeDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(
           onPressed: _busy ? null : (_codeSent ? _confirm : _sendCode),
           child: Text(_codeSent ? 'Bestätigen' : 'Code senden'),

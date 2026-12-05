@@ -80,10 +80,7 @@ class PrefsResponseCache implements ResponseCache {
     _entries[key] = entry;
     _evict();
     try {
-      await _prefs.setString(
-        _prefix + key,
-        jsonEncode({'body': body, 'saved_at': entry.savedAt.toIso8601String()}),
-      );
+      await _prefs.setString(_prefix + key, jsonEncode({'body': body, 'saved_at': entry.savedAt.toIso8601String()}));
     } catch (_) {
       // Storage full or unavailable: the app works on, only without this answer offline.
       _entries.remove(key);

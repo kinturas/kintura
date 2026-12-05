@@ -32,7 +32,13 @@ class ShoppingChange {
 
   bool sameArticle(ShoppingChange other) => other.family == family && other.list == list && other.name == name;
 
-  Map<String, Object> toJson() => {'family': family, 'list': list, 'name': name, 'done': done, 'new_article': newArticle};
+  Map<String, Object> toJson() => {
+    'family': family,
+    'list': list,
+    'name': name,
+    'done': done,
+    'new_article': newArticle,
+  };
 
   static ShoppingChange? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -101,14 +107,19 @@ class ShoppingOutbox {
 
   Future<void>? _sending;
 
-  int waitingFor(String family, String list) =>
-      changes.value.where((c) => c.family == family && c.list == list).length;
+  int waitingFor(String family, String list) => changes.value.where((c) => c.family == family && c.list == list).length;
 
   Future<void> put(ShoppingChange change) {
     // A new article checked off again offline is still to be made.
     final made = changes.value.any((c) => c.sameArticle(change) && c.newArticle);
     final next = made && !change.newArticle
-        ? ShoppingChange(family: change.family, list: change.list, name: change.name, done: change.done, newArticle: true)
+        ? ShoppingChange(
+            family: change.family,
+            list: change.list,
+            name: change.name,
+            done: change.done,
+            newArticle: true,
+          )
         : change;
     return _set([...changes.value.where((c) => !c.sameArticle(change)), next]);
   }
@@ -119,7 +130,9 @@ class ShoppingOutbox {
 
   /// Shows [items] of a list as they will be once what waits has reached the server.
   List<Map<String, dynamic>> apply(String family, String list, List<Map<String, dynamic>> items) {
-    final out = [for (final item in items) {...item}];
+    final out = [
+      for (final item in items) {...item},
+    ];
     for (final change in changes.value) {
       if (change.family != family || change.list != list) continue;
       final item = out.where((i) => i['name'] == change.name).firstOrNull;

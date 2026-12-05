@@ -105,12 +105,18 @@ class _CreatorScreen extends StatelessWidget {
           children: [
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text('Bei Terminen nur für Teilnehmer und Ersteller gilt: Wer bisher Ersteller war und nicht Teilnehmer ist, sieht den Termin danach nicht mehr.'),
+              child: Text(
+                'Bei Terminen nur für Teilnehmer und Ersteller gilt: Wer bisher Ersteller war und nicht Teilnehmer ist, sieht den Termin danach nicht mehr.',
+              ),
             ),
             for (final member in members)
               ListTile(
                 key: Key('creator-${member['id']}'),
-                leading: UserAvatar(member['name'] as String, color: member['color'] as String, photo: member['avatar'] as String? ?? ''),
+                leading: UserAvatar(
+                  member['name'] as String,
+                  color: member['color'] as String,
+                  photo: member['avatar'] as String? ?? '',
+                ),
                 title: Text(member['name'] as String),
                 trailing: member['id'] == current ? const Icon(Icons.check) : null,
                 onTap: () => Navigator.pop(context, member),
@@ -200,7 +206,8 @@ class _EventEditScreenState extends State<EventEditScreen> {
   Future<void> _leave() async {
     final navigator = Navigator.of(context);
     final changed = _form.currentState?.hasChanges ?? false;
-    if (changed && !await confirm(context, 'Änderungen verwerfen?', action: 'Verwerfen', cancel: 'Weiter bearbeiten')) return;
+    if (changed && !await confirm(context, 'Änderungen verwerfen?', action: 'Verwerfen', cancel: 'Weiter bearbeiten'))
+      return;
     if (mounted) navigator.pop();
   }
 
@@ -227,11 +234,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
         scrolledUnderElevation: color == null ? null : 0,
         title: Text(isNew ? 'Neuer Termin' : 'Termin'),
         actions: [
-          IconButton(
-            tooltip: 'Speichern',
-            icon: const Icon(Icons.check),
-            onPressed: () => _form.currentState?.save(),
-          ),
+          IconButton(tooltip: 'Speichern', icon: const Icon(Icons.check), onPressed: () => _form.currentState?.save()),
         ],
       ),
       body: AsyncView<_FormData>(
@@ -269,13 +272,7 @@ class _EventEditScreenState extends State<EventEditScreen> {
 }
 
 class _EventForm extends StatefulWidget {
-  const _EventForm({
-    super.key,
-    required this.data,
-    required this.day,
-    required this.duplicate,
-    required this.onColor,
-  });
+  const _EventForm({super.key, required this.data, required this.day, required this.duplicate, required this.onColor});
 
   final _FormData data;
   final DateTime day;
@@ -299,7 +296,9 @@ class _EventFormState extends State<_EventForm> {
   late DateTime _start = _firstStart();
   late DateTime _end = _event == null
       ? _start.add(const Duration(hours: 1))
-      : _start.add(DateTime.parse(_event!['end_local'] as String).difference(DateTime.parse(_event!['start_local'] as String)));
+      : _start.add(
+          DateTime.parse(_event!['end_local'] as String).difference(DateTime.parse(_event!['start_local'] as String)),
+        );
 
   DateTime _firstStart() {
     final day = widget.day;
@@ -311,9 +310,7 @@ class _EventFormState extends State<_EventForm> {
 
   late String _timezone = _event?['timezone'] as String? ?? widget.data.defaultZone;
   late bool _everyone = _event?['participants_all'] as bool? ?? true;
-  late final Set<String> _participants = {
-    ...(_event?['participant_ids'] as List?)?.cast<String>() ?? const <String>[],
-  };
+  late final Set<String> _participants = {...(_event?['participant_ids'] as List?)?.cast<String>() ?? const <String>[]};
   late String _visibility = _event?['visibility'] as String? ?? 'all';
   // A new event belongs to whoever saves it, unless they hand it on right away.
   late String? _creatorId = _isNew ? SessionScope.of(context).userId : _event!['created_by'] as String?;
@@ -326,6 +323,7 @@ class _EventFormState extends State<_EventForm> {
     }
     return '';
   }
+
   late String? _categoryId = _event?['category_id'] as String?;
   late Map<String, dynamic>? _recurrence = _event?['recurrence'] as Map<String, dynamic>?;
   late final List<int> _reminders = _event == null
@@ -470,9 +468,9 @@ class _EventFormState extends State<_EventForm> {
 
   /// Counts with „Speichern“, like everything else on this page.
   Future<void> _pickCreator() async {
-    final member = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => _CreatorScreen(current: _creatorId)),
-    );
+    final member = await Navigator.of(
+      context,
+    ).push<Map<String, dynamic>>(MaterialPageRoute(builder: (_) => _CreatorScreen(current: _creatorId)));
     if (member == null || member['id'] == _creatorId) return;
     setState(() {
       _creatorId = member['id'] as String;
@@ -490,10 +488,7 @@ class _EventFormState extends State<_EventForm> {
   }
 
   Future<void> _pickRecurrence() async {
-    final result = await showDialog<_RecurrenceChoice>(
-      context: context,
-      builder: (_) => const _RecurrenceDialog(),
-    );
+    final result = await showDialog<_RecurrenceChoice>(context: context, builder: (_) => const _RecurrenceDialog());
     if (result == null || !mounted) return;
     if (!result.custom) {
       setState(() => _recurrence = result.rule);
@@ -507,10 +502,7 @@ class _EventFormState extends State<_EventForm> {
   }
 
   Future<void> _addReminder() async {
-    final choice = await showDialog<int>(
-      context: context,
-      builder: (_) => const _ReminderDialog(),
-    );
+    final choice = await showDialog<int>(context: context, builder: (_) => const _ReminderDialog());
     if (choice == null || !mounted) return;
     if (choice == _ReminderDialog.none) {
       setState(_reminders.clear);
@@ -645,7 +637,12 @@ class _EventFormState extends State<_EventForm> {
                   child: Opacity(opacity: selected ? 1 : 0.45, child: icon),
                 ),
                 const SizedBox(height: 4),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
               ],
             ),
           ),
@@ -749,7 +746,11 @@ class _EventFormState extends State<_EventForm> {
                         _participantTile(
                           key: Key('participant-${member['id']}'),
                           label: member['name'] as String,
-                          icon: UserAvatar(member['name'] as String, color: member['color'] as String, photo: member['avatar'] as String? ?? ''),
+                          icon: UserAvatar(
+                            member['name'] as String,
+                            color: member['color'] as String,
+                            photo: member['avatar'] as String? ?? '',
+                          ),
                           selected: !_everyone && _participants.contains(member['id']),
                           onTap: () => _toggleParticipant(member['id'] as String),
                         ),
@@ -928,10 +929,7 @@ class _EventFormState extends State<_EventForm> {
                     controller: _description,
                     minLines: 3,
                     maxLines: 8,
-                    decoration: const InputDecoration(
-                      hintText: 'Beschreibung',
-                      border: OutlineInputBorder(),
-                    ),
+                    decoration: const InputDecoration(hintText: 'Beschreibung', border: OutlineInputBorder()),
                   ),
                 ),
               ],
@@ -994,9 +992,7 @@ class _ZoneDialogState extends State<_ZoneDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-      ],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen'))],
     );
   }
 }
@@ -1035,10 +1031,7 @@ class _RecurrenceDialog extends StatelessWidget {
       title: const Text('Wiederholen'),
       children: [
         for (final (label, choice) in options)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, choice),
-            child: Text(label),
-          ),
+          SimpleDialogOption(onPressed: () => Navigator.pop(context, choice), child: Text(label)),
       ],
     );
   }
@@ -1124,9 +1117,7 @@ class _CustomRecurrenceDialogState extends State<_CustomRecurrenceDialog> {
                 key: const Key('month-day'),
                 value: _monthDay,
                 menuMaxHeight: 320,
-                items: [
-                  for (var day = 1; day <= 31; day++) DropdownMenuItem(value: day, child: Text('$day')),
-                ],
+                items: [for (var day = 1; day <= 31; day++) DropdownMenuItem(value: day, child: Text('$day'))],
                 onChanged: (value) => setState(() {
                   _monthDay = value!;
                   _byWeekday = false;
@@ -1142,8 +1133,7 @@ class _CustomRecurrenceDialogState extends State<_CustomRecurrenceDialog> {
                 key: const Key('month-week'),
                 value: _monthWeek,
                 items: [
-                  for (final entry in _monthWeeks.entries)
-                    DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  for (final entry in _monthWeeks.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value)),
                 ],
                 onChanged: (value) => setState(() {
                   _monthWeek = value!;
@@ -1217,16 +1207,9 @@ class _CustomRecurrenceDialogState extends State<_CustomRecurrenceDialog> {
               ),
               if (_freq == 'week') ...[
                 const SizedBox(height: 20),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [for (var day = 1; day <= 7; day++) _weekdayButton(day)],
-                ),
+                Wrap(spacing: 6, runSpacing: 6, children: [for (var day = 1; day <= 7; day++) _weekdayButton(day)]),
               ],
-              if (_freq == 'month') ...[
-                const SizedBox(height: 12),
-                _monthOptions(),
-              ],
+              if (_freq == 'month') ...[const SizedBox(height: 12), _monthOptions()],
             ],
           ),
         ),
@@ -1250,19 +1233,10 @@ class _ReminderDialog extends StatelessWidget {
     return SimpleDialog(
       title: const Text('Erinnerung hinzufügen'),
       children: [
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(context, none),
-          child: const Text('Keine Erinnerung'),
-        ),
+        SimpleDialogOption(onPressed: () => Navigator.pop(context, none), child: const Text('Keine Erinnerung')),
         for (final minutes in reminderChoices)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, minutes),
-            child: Text(reminderLabel(minutes)),
-          ),
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(context, custom),
-          child: const Text('Individuell'),
-        ),
+          SimpleDialogOption(onPressed: () => Navigator.pop(context, minutes), child: Text(reminderLabel(minutes))),
+        SimpleDialogOption(onPressed: () => Navigator.pop(context, custom), child: const Text('Individuell')),
       ],
     );
   }
@@ -1377,7 +1351,11 @@ class PlaceMap extends StatelessWidget {
                   onTap: onTap,
                   child: Stack(
                     children: [
-                      SizedBox(width: width, height: _height, child: ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest)),
+                      SizedBox(
+                        width: width,
+                        height: _height,
+                        child: ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest),
+                      ),
                       for (var y = (top / _tileSize).floor(); y * _tileSize < top + _height; y++)
                         for (var x = (left / _tileSize).floor(); x * _tileSize < left + width; x++)
                           if (y >= 0 && y < tiles)
@@ -1543,7 +1521,9 @@ class _PlaceDialogState extends State<_PlaceDialog> {
                       onTap: () => Navigator.pop<_Place>(context, (label: text, lat: null, lon: null)),
                     ),
                   if (_error != null)
-                    ListTile(title: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)))
+                    ListTile(
+                      title: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    )
                   else if (places != null && places.isEmpty)
                     const ListTile(title: Text('Nichts gefunden.')),
                   for (final place in places ?? const <_Place>[])
@@ -1557,17 +1537,12 @@ class _PlaceDialogState extends State<_PlaceDialog> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-              child: Text(
-                'Adresssuche: © OpenStreetMap-Mitwirkende',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
+              child: Text('Adresssuche: © OpenStreetMap-Mitwirkende', style: Theme.of(context).textTheme.labelSmall),
             ),
           ],
         ),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-      ],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen'))],
     );
   }
 }

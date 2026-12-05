@@ -21,8 +21,8 @@ Future<void> readAllCircles() async {
   _allCirclesRead = true;
   try {
     final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getBool(_allCirclesKey) ??
-        [for (final key in _formerKeys) prefs.getBool(key)].nonNulls.firstOrNull;
+    final stored =
+        prefs.getBool(_allCirclesKey) ?? [for (final key in _formerKeys) prefs.getBool(key)].nonNulls.firstOrNull;
     if (stored != null) allCircles.value = stored;
   } catch (_) {
     // Without storage, as in tests, it stays as it is.

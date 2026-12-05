@@ -832,7 +832,7 @@ func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request, c reqCtx) e
 
 // removeStoredFile removes the file of a row that is already gone, by its key, see fileKey. r may be nil.
 func (s *Server) removeStoredFile(r *http.Request, key string) {
-	if err := s.files.Delete(context.Background(), key); err != nil {
+	if err := s.deleteStored(context.Background(), key); err != nil {
 		s.logError(r, http.StatusInternalServerError, "Anhang löschen: "+err.Error())
 	}
 }

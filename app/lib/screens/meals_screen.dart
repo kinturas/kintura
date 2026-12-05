@@ -3,11 +3,7 @@ import 'package:flutter/material.dart';
 import '../common.dart';
 import '../session.dart';
 
-const _slots = {
-  'breakfast': 'Frühstück',
-  'lunch': 'Mittagessen',
-  'dinner': 'Abendessen',
-};
+const _slots = {'breakfast': 'Frühstück', 'lunch': 'Mittagessen', 'dinner': 'Abendessen'};
 
 class MealsScreen extends StatefulWidget {
   const MealsScreen({super.key});
@@ -20,11 +16,9 @@ class _MealsScreenState extends State<MealsScreen> {
   late DateTime _monday = _mondayOf(DateTime.now());
   Map<String, String> _meals = {};
 
-  static DateTime _mondayOf(DateTime date) =>
-      DateTime(date.year, date.month, date.day - (date.weekday - 1));
+  static DateTime _mondayOf(DateTime date) => DateTime(date.year, date.month, date.day - (date.weekday - 1));
 
-  DateTime _day(int offset) =>
-      DateTime(_monday.year, _monday.month, _monday.day + offset);
+  DateTime _day(int offset) => DateTime(_monday.year, _monday.month, _monday.day + offset);
 
   @override
   void didChangeDependencies() {
@@ -35,15 +29,11 @@ class _MealsScreenState extends State<MealsScreen> {
   Future<void> _load() async {
     final session = SessionScope.of(context);
     await guarded(context, () async {
-      final rows = await session.api.get(
-        '${session.familyPath}/meals?from=${dateKey(_day(0))}&to=${dateKey(_day(6))}',
-      ) as List;
+      final rows =
+          await session.api.get('${session.familyPath}/meals?from=${dateKey(_day(0))}&to=${dateKey(_day(6))}') as List;
       if (!mounted) return;
       setState(() {
-        _meals = {
-          for (final row in rows)
-            '${row['date']}/${row['slot']}': row['title'] as String,
-        };
+        _meals = {for (final row in rows) '${row['date']}/${row['slot']}': row['title'] as String};
       });
     });
   }
@@ -66,10 +56,7 @@ class _MealsScreenState extends State<MealsScreen> {
       initial: _meals[key] ?? '',
     );
     if (title == null || !mounted) return;
-    final ok = await guarded(
-      context,
-      () => session.api.put('${session.familyPath}/meals/$key', {'title': title}),
-    );
+    final ok = await guarded(context, () => session.api.put('${session.familyPath}/meals/$key', {'title': title}));
     if (ok) _load();
   }
 
@@ -113,18 +100,13 @@ class _MealsScreenState extends State<MealsScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        weekdayDateFormat.format(_day(i)),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
+                      child: Text(weekdayDateFormat.format(_day(i)), style: Theme.of(context).textTheme.titleSmall),
                     ),
                     for (final slot in _slots.entries)
                       ListTile(
                         dense: true,
                         title: Text(slot.value),
-                        subtitle: Text(
-                          _meals['${dateKey(_day(i))}/${slot.key}'] ?? '–',
-                        ),
+                        subtitle: Text(_meals['${dateKey(_day(i))}/${slot.key}'] ?? '–'),
                         onTap: () => _edit(_day(i), slot.key),
                       ),
                   ],

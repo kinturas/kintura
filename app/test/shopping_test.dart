@@ -444,7 +444,12 @@ void main() {
       addTearDown(() => allCircles.value = true);
       final backend = FakeBackend()
         ..extraFamilies.add({
-          'id': 'f2', 'name': 'Kegelclub', 'type': 'friends', 'role': 'user', 'is_admin': false, 'color': '',
+          'id': 'f2',
+          'name': 'Kegelclub',
+          'type': 'friends',
+          'role': 'user',
+          'is_admin': false,
+          'color': '',
           'family_color': '#7B4FB0',
         })
         ..otherShoppingLists = {
@@ -461,7 +466,10 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('shopping-card-f2-s9')), matching: find.text('Kegelclub')),
         findsOneWidget,
       );
-      expect(find.descendant(of: find.byKey(const ValueKey('shopping-card-f1-s1')), matching: find.text('Müller')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('shopping-card-f1-s1')), matching: find.text('Müller')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('shopping-filter')));
       await tester.pumpAndSettle();

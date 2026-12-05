@@ -27,13 +27,17 @@ class MembersScreen extends StatelessWidget {
               for (final member in members)
                 ListTile(
                   key: Key('member-${member['id']}'),
-                  leading: UserAvatar(member['name'] as String, color: member['color'] as String? ?? '', photo: member['avatar'] as String? ?? ''),
+                  leading: UserAvatar(
+                    member['name'] as String,
+                    color: member['color'] as String? ?? '',
+                    photo: member['avatar'] as String? ?? '',
+                  ),
                   title: Text(member['name'] as String),
                   subtitle: Text(memberRoleLabel(family.type, member)),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => MemberProfileScreen(member: member)),
-                  ),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute<void>(builder: (_) => MemberProfileScreen(member: member))),
                 ),
             ],
           );
@@ -80,11 +84,8 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
     _view.currentState?.reload();
   }
 
-  Widget _entry(BuildContext context, IconData icon, String label, String value) => ListTile(
-    leading: Icon(icon),
-    title: Text(value),
-    subtitle: Text(label),
-  );
+  Widget _entry(BuildContext context, IconData icon, String label, String value) =>
+      ListTile(leading: Icon(icon), title: Text(value), subtitle: Text(label));
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +125,12 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
           ];
           final details = [
             if (familyRole.isNotEmpty)
-              _entry(context, Icons.badge_outlined, family.type.isFamily ? 'Familienrolle' : 'Rolle im Kreis', familyRole),
+              _entry(
+                context,
+                Icons.badge_outlined,
+                family.type.isFamily ? 'Familienrolle' : 'Rolle im Kreis',
+                familyRole,
+              ),
             if (contactEmail.isNotEmpty) _entry(context, Icons.mail_outline, 'E-Mail-Adresse', contactEmail),
             if (birthday.isNotEmpty)
               _entry(context, Icons.cake_outlined, 'Geburtstag', dateFormat.format(DateTime.parse(birthday))),
@@ -160,10 +166,7 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
               ),
               const Divider(),
               if (details.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Keine weiteren Angaben im Profil.'),
-                )
+                const Padding(padding: EdgeInsets.all(16), child: Text('Keine weiteren Angaben im Profil.'))
               else
                 ...details,
             ],
@@ -197,11 +200,16 @@ class _LargeAvatarState extends State<_LargeAvatar> {
     if (photo.isEmpty || _loadedFor == photo) return;
     _loadedFor = photo;
     _large = null;
-    SessionScope.of(context).api.getBytes(widget.path).then((bytes) {
-      if (mounted && _loadedFor == photo) setState(() => _large = bytes);
-    }, onError: (_) {
-      // The small photo stays; it is there already.
-    });
+    SessionScope.of(context).api
+        .getBytes(widget.path)
+        .then(
+          (bytes) {
+            if (mounted && _loadedFor == photo) setState(() => _large = bytes);
+          },
+          onError: (_) {
+            // The small photo stays; it is there already.
+          },
+        );
   }
 
   /// The photo over the whole screen; it waits for the large one if it is not there yet.
@@ -211,7 +219,8 @@ class _LargeAvatarState extends State<_LargeAvatar> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => _FullPhotoScreen(name: widget.name, photo: large != null ? Future.value(large) : api.getBytes(widget.path)),
+        builder: (_) =>
+            _FullPhotoScreen(name: widget.name, photo: large != null ? Future.value(large) : api.getBytes(widget.path)),
       ),
     );
   }
@@ -249,11 +258,7 @@ class _FullPhotoScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('avatar-full'),
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text(name),
-      ),
+      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text(name)),
       body: FutureBuilder<Uint8List>(
         future: photo,
         builder: (context, snapshot) {
@@ -266,7 +271,9 @@ class _FullPhotoScreen extends StatelessWidget {
           if (bytes == null) return const Center(child: CircularProgressIndicator());
           return InteractiveViewer(
             maxScale: 4,
-            child: Center(child: Image.memory(bytes, fit: BoxFit.contain, width: double.infinity)),
+            child: Center(
+              child: Image.memory(bytes, fit: BoxFit.contain, width: double.infinity),
+            ),
           );
         },
       ),

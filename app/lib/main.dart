@@ -77,13 +77,8 @@ class KinturaApp extends StatelessWidget {
   final UpdateCheck? updates;
 
   ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: seedColor,
-      brightness: brightness,
-    ),
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
-    ),
+    colorScheme: ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness),
+    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
   );
 
   @override
@@ -143,9 +138,7 @@ class _Root extends StatelessWidget {
       });
     }
     return switch (session.status) {
-      SessionStatus.loading => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      SessionStatus.loading => const Scaffold(body: Center(child: CircularProgressIndicator())),
       SessionStatus.signedOut => const LoginScreen(),
       SessionStatus.signedIn => const DashboardScreen(),
       SessionStatus.unreachable => Scaffold(
@@ -155,10 +148,7 @@ class _Root extends StatelessWidget {
             children: [
               const Text('Der Server ist nicht erreichbar.'),
               const SizedBox(height: 12),
-              FilledButton(
-                onPressed: session.start,
-                child: const Text('Erneut versuchen'),
-              ),
+              FilledButton(onPressed: session.start, child: const Text('Erneut versuchen')),
             ],
           ),
         ),

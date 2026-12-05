@@ -975,6 +975,99 @@ func (s *Server) uploadChatFile(w http.ResponseWriter, r *http.Request, c reqCtx
 	return nil
 }
 
+// sendPhotoToChat is POST .../chats/{id}/photos: a picture the user sees, from any of
+// their circles, as a picture in the chat: a photo of Fotos (photo_id), or a picture of
+// a chat (chat_id and file_id). The chat gets a copy of its own, which stays when the
+// original is deleted.
+func (s *Server) sendPhotoToChat(w http.ResponseWriter, r *http.Request, c reqCtx) error {
+	ctx, chatID := r.Context(), r.PathValue("id")
+	if err := s.chatWriteAccess(ctx, c, chatID); err != nil {
+		return err
+	}
+	var in struct {
+		PhotoID    string `json:"photo_id"`
+		FamilyID   string `json:"family_id"`
+		FromChatID string `json:"chat_id"`
+		FileID     string `json:"file_id"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	from := c
+	if in.FamilyID != "" && in.FamilyID != c.familyID {
+		ok, err := s.isFamilyMember(ctx, in.FamilyID, c.userID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errNotFound
+		}
+		from.familyID = in.FamilyID
+	}
+	source := in.PhotoID
+	if in.FromChatID != "" {
+		if err := s.chatAccess(ctx, from, in.FromChatID); err != nil {
+			return err
+		}
+		var found int
+		err := s.db.QueryRowContext(ctx,
+			`SELECT 1 FROM files f JOIN chat_messages m ON m.id = f.chat_message_id
+			 WHERE f.id = ? AND f.kind = 'photo' AND m.chat_id = ? AND m.deleted_at IS NULL`,
+			in.FileID, in.FromChatID).Scan(&found)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		source = in.FileID
+	} else if err := s.photoAccess(ctx, from, in.PhotoID); err != nil {
+		return err
+	}
+	var name, mime string
+	var size int64
+	if err := s.db.QueryRowContext(ctx, `SELECT name, mime, size FROM files WHERE id = ?`, source).Scan(&name, &mime, &size); err != nil {
+		return err
+	}
+	content, _, err := s.files.Get(ctx, fileKey(from.familyID, source))
+	if err != nil {
+		return err
+	}
+	fileID := newID()
+	key := fileKey(c.familyID, fileID)
+	_, err = s.files.Put(ctx, key, content, mime)
+	content.Close()
+	if err != nil {
+		return err
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			s.files.Delete(context.WithoutCancel(ctx), key)
+		}
+	}()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	id, err := addChatMessage(ctx, tx, c, chatID, "", "", false)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO files (id, family_id, kind, name, mime, size, uploaded_by, created_at, chat_message_id) VALUES (?, ?, 'photo', ?, ?, ?, ?, ?, ?)`,
+		fileID, c.familyID, name, mime, size, c.userID, now(), id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	kept = true
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "file_id": fileID})
+	return nil
+}
+
 // deleteChatMessage takes back one's own message: its words and files go, a note stays.
 func (s *Server) deleteChatMessage(w http.ResponseWriter, r *http.Request, c reqCtx) error {
 	ctx, chatID, id := r.Context(), r.PathValue("id"), r.PathValue("mid")

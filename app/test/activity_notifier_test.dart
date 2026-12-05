@@ -64,7 +64,10 @@ void main() {
   testWidgets('im Browser bietet das Dashboard an, sie einzuschalten', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final backend = FakeBackend();
-    final session = AppSession(api: ApiClient(client: backend.client, baseUrl: 'http://test'), tokens: MemoryTokens()..token = 't1');
+    final session = AppSession(
+      api: ApiClient(client: backend.client, baseUrl: 'http://test'),
+      tokens: MemoryTokens()..token = 't1',
+    );
     final notifications = _FakeNotifications()..canAsk = false;
     final notifier = activityNotifier = ActivityNotifier(session: session, notifications: notifications);
     addTearDown(() => activityNotifier = null);

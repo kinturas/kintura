@@ -67,7 +67,9 @@ class _AlternativeLoginDialogState extends State<_AlternativeLoginDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Ohne E-Mail-Adresse meldest du dich mit dem Anmeldecode an, den du von einem Admin bekommen hast.'),
+              const Text(
+                'Ohne E-Mail-Adresse meldest du dich mit dem Anmeldecode an, den du von einem Admin bekommen hast.',
+              ),
               const SizedBox(height: 16),
               TextField(
                 key: const Key('login-code'),
@@ -84,14 +86,8 @@ class _AlternativeLoginDialogState extends State<_AlternativeLoginDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _login,
-          child: const Text('Anmelden'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(onPressed: _busy ? null : _login, child: const Text('Anmelden')),
       ],
     );
   }
@@ -145,20 +141,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _requestLogin() => _run(() async {
-    final result = await SessionScope.of(context).api.post(
-      '/api/auth/request',
-      {'email': _email.text.trim()},
-    );
+    final result = await SessionScope.of(context).api.post('/api/auth/request', {'email': _email.text.trim()});
     _requestId = result['request_id'] as String;
     _code.clear();
     setState(() => _step = _Step.code);
   });
 
   Future<void> _verifyCode() => _run(() async {
-    final result = await SessionScope.of(context).api.post('/api/auth/verify', {
-      'request_id': _requestId,
-      'code': _code.text.trim(),
-    });
+    final result = await SessionScope.of(
+      context,
+    ).api.post('/api/auth/verify', {'request_id': _requestId, 'code': _code.text.trim()});
     await _handleVerified(result as Map<String, dynamic>);
   });
 
@@ -190,10 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// The form and its email field have no part in this, so it does not go through _run.
   Future<void> _alternativeLogin() async {
     final session = SessionScope.of(context);
-    final token = await showDialog<String>(
-      context: context,
-      builder: (_) => const _AlternativeLoginDialog(),
-    );
+    final token = await showDialog<String>(context: context, builder: (_) => const _AlternativeLoginDialog());
     if (token == null || !mounted) return;
     setState(() {
       _busy = true;
@@ -220,8 +209,7 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
-  String? _notEmpty(String? value) =>
-      (value == null || value.trim().isEmpty) ? 'Bitte ausfüllen' : null;
+  String? _notEmpty(String? value) => (value == null || value.trim().isEmpty) ? 'Bitte ausfüllen' : null;
 
   @override
   Widget build(BuildContext context) {
@@ -245,17 +233,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.family_restroom,
-                      size: 64,
-                      color: theme.colorScheme.primary,
-                    ),
+                    Icon(Icons.family_restroom, size: 64, color: theme.colorScheme.primary),
                     const SizedBox(height: 12),
-                    Text(
-                      'Kintura',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineMedium,
-                    ),
+                    Text('Kintura', textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
                     const SizedBox(height: 16),
                     const BetaNotice(),
                     const SizedBox(height: 24),
@@ -307,16 +287,11 @@ class _LoginScreenState extends State<LoginScreen> {
       keyboardType: TextInputType.emailAddress,
       autofillHints: const [AutofillHints.email],
       decoration: const InputDecoration(labelText: 'E-Mail-Adresse'),
-      validator: (value) => (value == null || !value.contains('@'))
-          ? 'Bitte eine E-Mail-Adresse eingeben'
-          : null,
+      validator: (value) => (value == null || !value.contains('@')) ? 'Bitte eine E-Mail-Adresse eingeben' : null,
       onFieldSubmitted: (_) => _requestLogin(),
     ),
     const SizedBox(height: 16),
-    FilledButton(
-      onPressed: _busy ? null : _requestLogin,
-      child: const Text('Weiter'),
-    ),
+    FilledButton(onPressed: _busy ? null : _requestLogin, child: const Text('Weiter')),
     const SizedBox(height: 8),
     TextButton(
       key: const Key('alternative-login'),
@@ -347,10 +322,7 @@ class _LoginScreenState extends State<LoginScreen> {
       onFieldSubmitted: (_) => _verifyCode(),
     ),
     const SizedBox(height: 16),
-    FilledButton(
-      onPressed: _busy ? null : _verifyCode,
-      child: const Text('Anmelden'),
-    ),
+    FilledButton(onPressed: _busy ? null : _verifyCode, child: const Text('Anmelden')),
     const SizedBox(height: 8),
     TextButton(
       onPressed: _busy ? null : () => _backToEmail(),
@@ -407,10 +379,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ],
       const SizedBox(height: 24),
-      FilledButton(
-        onPressed: _busy ? null : _register,
-        child: const Text('Registrieren'),
-      ),
+      FilledButton(onPressed: _busy ? null : _register, child: const Text('Registrieren')),
     ];
   }
 }

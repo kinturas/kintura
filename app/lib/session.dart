@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
 import 'live_updates.dart';
+import 'photo_cache.dart';
 import 'shopping/shopping_outbox.dart';
 
 abstract class TokenStore {
@@ -45,14 +46,7 @@ class SecureThemeStore implements ThemeStore {
 /// The enum names are the values the backend stores. The wording is spelled out
 /// per type because the grammatical gender differs.
 enum FamilyType {
-  family(
-    'Familie',
-    'Familien-Chat',
-    'Name der Familie',
-    'aus der Familie',
-    'Meine Familie',
-    Icons.family_restroom,
-  ),
+  family('Familie', 'Familien-Chat', 'Name der Familie', 'aus der Familie', 'Meine Familie', Icons.family_restroom),
   friends(
     'Freundeskreis',
     'Freundeskreis-Chat',
@@ -78,14 +72,7 @@ enum FamilyType {
     Icons.work_outline,
   );
 
-  const FamilyType(
-    this.label,
-    this.chat,
-    this.nameLabel,
-    this.fromThe,
-    this.mine,
-    this.icon,
-  );
+  const FamilyType(this.label, this.chat, this.nameLabel, this.fromThe, this.mine, this.icon);
 
   final String label;
   final String chat;
@@ -107,7 +94,18 @@ enum FamilyType {
 }
 
 class Family {
-  Family(this.id, this.name, this.type, this.role, this.isAdmin, this.color, {this.canChangeColor = true, this.memberName = '', this.familyColor = '', this.avatar = ''});
+  Family(
+    this.id,
+    this.name,
+    this.type,
+    this.role,
+    this.isAdmin,
+    this.color, {
+    this.canChangeColor = true,
+    this.memberName = '',
+    this.familyColor = '',
+    this.avatar = '',
+  });
 
   factory Family.fromJson(Map<String, dynamic> json) => Family(
     json['id'] as String,
@@ -270,6 +268,7 @@ class AppSession extends ChangeNotifier {
   Future<void> signIn(String token) async {
     // Whatever is kept from before may belong to someone else.
     await api.cache?.clear();
+    await photoCache.clear();
     await tokens.write(token);
     api.token = token;
     await refresh();
@@ -302,9 +301,7 @@ class AppSession extends ChangeNotifier {
     userEmail = me['email'] as String;
     isManaged = me['managed'] as bool? ?? false;
     notifications = me['notifications'] as bool? ?? true;
-    families = (me['families'] as List)
-        .map((f) => Family.fromJson(f as Map<String, dynamic>))
-        .toList();
+    families = (me['families'] as List).map((f) => Family.fromJson(f as Map<String, dynamic>)).toList();
     // Older servers took invitations in by themselves and send none.
     invitations = [
       for (final row in me['invitations'] as List? ?? const []) Invitation.fromJson(row as Map<String, dynamic>),
@@ -354,6 +351,7 @@ class AppSession extends ChangeNotifier {
     tokens.clear();
     // Nothing of the account stays readable on the device.
     api.cache?.clear();
+    unawaited(photoCache.clear());
     shopping.clear();
     api.token = null;
     status = SessionStatus.signedOut;
@@ -362,13 +360,7 @@ class AppSession extends ChangeNotifier {
 }
 
 class SessionScope extends InheritedNotifier<AppSession> {
-  const SessionScope({
-    super.key,
-    required AppSession session,
-    required super.child,
-  }) : super(notifier: session);
+  const SessionScope({super.key, required AppSession session, required super.child}) : super(notifier: session);
 
-  static AppSession of(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<SessionScope>()!
-      .notifier!;
+  static AppSession of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SessionScope>()!.notifier!;
 }

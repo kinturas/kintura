@@ -19,8 +19,7 @@ String initials(String name) {
 
 Color parseHexColor(String hex) => Color(int.parse('FF${hex.substring(1)}', radix: 16));
 
-String toHexColor(Color color) =>
-    '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+String toHexColor(Color color) => '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
 /// Black or white, whichever stays readable on [background].
 Color readableOn(Color background) =>
@@ -95,9 +94,7 @@ class ColorDot extends StatelessWidget {
         // Keeps very light colors visible on a light page.
         border: Border.all(color: scheme.outlineVariant),
       ),
-      child: color.isEmpty
-          ? Icon(Icons.format_color_reset_outlined, size: 16, color: scheme.onSurfaceVariant)
-          : null,
+      child: color.isEmpty ? Icon(Icons.format_color_reset_outlined, size: 16, color: scheme.onSurfaceVariant) : null,
     );
   }
 }
@@ -184,8 +181,7 @@ class ColorChooser extends StatelessWidget {
             spacing: 14,
             runSpacing: 14,
             children: [
-              for (final entry in group)
-                _swatch(context, entry['color'] as String, entry['label'] as String, inUse),
+              for (final entry in group) _swatch(context, entry['color'] as String, entry['label'] as String, inUse),
             ],
           ),
         ],
@@ -205,7 +201,9 @@ class ColorChooser extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
               'Farben, die ausgefüllt sind, werden bereits verwendet.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           );
     if (singleList) {
@@ -231,10 +229,7 @@ class ColorChooser extends StatelessWidget {
       children: [
         ?legend,
         if (allowNone)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: _swatch(context, '', 'Keine Farbe', inUse),
-          ),
+          Padding(padding: const EdgeInsets.only(bottom: 16), child: _swatch(context, '', 'Keine Farbe', inUse)),
         if (custom.isNotEmpty) _group(context, 'Eigene Farben', custom, inUse),
         _group(context, 'Stammfarben', colors['base'] as List, inUse),
       ],
@@ -293,10 +288,7 @@ class FamilyTypeField extends StatelessWidget {
     return DropdownButtonFormField<FamilyType>(
       initialValue: value,
       decoration: const InputDecoration(labelText: 'Typ'),
-      items: [
-        for (final type in FamilyType.values)
-          DropdownMenuItem(value: type, child: Text(type.label)),
-      ],
+      items: [for (final type in FamilyType.values) DropdownMenuItem(value: type, child: Text(type.label))],
       onChanged: (type) => onChanged(type!),
     );
   }
@@ -318,10 +310,7 @@ String formatFileSize(num bytes) {
 }
 
 /// Runs [action] and shows failures as a snackbar. Returns whether it succeeded.
-Future<bool> guarded(
-  BuildContext context,
-  Future<void> Function() action,
-) async {
+Future<bool> guarded(BuildContext context, Future<void> Function() action) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     await action();
@@ -345,14 +334,8 @@ Future<bool> confirm(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(action),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(cancel)),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
       ],
     ),
   );
@@ -405,10 +388,7 @@ class AsyncViewState<T> extends State<AsyncView<T>> {
           children: [
             Text(_error!),
             const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: reload,
-              child: const Text('Erneut versuchen'),
-            ),
+            OutlinedButton(onPressed: reload, child: const Text('Erneut versuchen')),
           ],
         ),
       );
@@ -434,7 +414,11 @@ class EmptyHint extends StatelessWidget {
           children: [
             Icon(icon, size: 48, color: color),
             const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center, style: TextStyle(color: color)),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: color),
+            ),
           ],
         ),
       ),
@@ -452,22 +436,12 @@ Future<String?> promptText(
 }) {
   return showDialog<String>(
     context: context,
-    builder: (context) => _PromptDialog(
-      title: title,
-      label: label,
-      initial: initial,
-      action: action,
-    ),
+    builder: (context) => _PromptDialog(title: title, label: label, initial: initial, action: action),
   );
 }
 
 class _PromptDialog extends StatefulWidget {
-  const _PromptDialog({
-    required this.title,
-    required this.label,
-    required this.initial,
-    required this.action,
-  });
+  const _PromptDialog({required this.title, required this.label, required this.initial, required this.action});
 
   final String title, label, initial, action;
 
@@ -497,10 +471,7 @@ class _PromptDialogState extends State<_PromptDialog> {
         onSubmitted: (_) => _submit(),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(onPressed: _submit, child: Text(widget.action)),
       ],
     );
@@ -539,11 +510,7 @@ class DateField extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           suffixIcon: clearable && date != null
-              ? IconButton(
-                  tooltip: 'Datum entfernen',
-                  icon: const Icon(Icons.clear),
-                  onPressed: () => onChanged(null),
-                )
+              ? IconButton(tooltip: 'Datum entfernen', icon: const Icon(Icons.clear), onPressed: () => onChanged(null))
               : const Icon(Icons.calendar_today_outlined),
         ),
         child: Text(date == null ? 'Kein Datum' : dateFormat.format(date)),

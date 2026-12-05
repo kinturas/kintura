@@ -89,7 +89,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Future<void> _edit() async {
     final navigator = Navigator.of(context);
     final changed = await navigator.push<bool>(
-      MaterialPageRoute(builder: (_) => EventEditScreen(eventId: _entry.id, day: _entry.start, color: _entry.color)),
+      MaterialPageRoute(
+        builder: (_) => EventEditScreen(eventId: _entry.id, day: _entry.start, color: _entry.color),
+      ),
     );
     if (changed != true || !mounted) return;
     widget.onChanged();
@@ -158,17 +160,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Future<void> _copyToDays() async {
     final days = await showDialog<List<DateTime>>(
       context: context,
-      builder: (_) => _CopyDaysDialog(
-        firstWeekday: widget.firstWeekday,
-        start: _entry.start,
-        isSeries: _entry.repeats,
-      ),
+      builder: (_) => _CopyDaysDialog(firstWeekday: widget.firstWeekday, start: _entry.start, isSeries: _entry.repeats),
     );
     if (days == null || days.isEmpty || !mounted) return;
-    await _copy(
-      {'days': days.map(dateKey).toList()},
-      days.length == 1 ? 'Termin kopiert' : '${days.length} Termine kopiert',
-    );
+    await _copy({
+      'days': days.map(dateKey).toList(),
+    }, days.length == 1 ? 'Termin kopiert' : '${days.length} Termine kopiert');
   }
 
   Future<void> _copyToFamily() async {
@@ -268,10 +265,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Widget _title(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Text(
-        _entry.title,
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-      ),
+      child: Text(_entry.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
     );
   }
 
@@ -292,7 +286,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     line,
                     style: index == 0
                         ? null
-                        : Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        : Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
               ],
             ),
@@ -311,10 +307,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _title(context),
-          for (final (index, row) in rows.indexed) ...[
-            if (index > 0) const Divider(height: 1),
-            row,
-          ],
+          for (final (index, row) in rows.indexed) ...[if (index > 0) const Divider(height: 1), row],
         ],
       ),
     );

@@ -62,14 +62,8 @@ class _LeaveDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context, true),
           child: const Text('Verlassen und alle Daten löschen'),
         ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Nur verlassen'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Nur verlassen')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
       ],
     );
   }
@@ -360,9 +354,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             '${people.every((member) => member['managed'] == true) ? 'Die anderen haben keine E-Mail-Adresse und können deshalb kein Admin werden. '
                       'Gib einem von ihnen unter Verwaltung → Mitglieder eine E-Mail-Adresse und mache es zum Admin, oder lösche sie dort.' : 'Mache zuerst ein anderes Mitglied zum Admin.'}',
           ),
-          actions: [
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
-          ],
+          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
         ),
       );
       return;
@@ -378,9 +370,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             'In ${family.name} gibt es noch Mitglieder, die den Kreis verlassen haben. '
             'Lösche sie zuerst unter Verwaltung → Mitglieder endgültig. Erst dann kannst du den Kreis verlassen.',
           ),
-          actions: [
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
-          ],
+          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
         ),
       );
       return;
@@ -404,7 +394,8 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   Future<void> _leave() async {
     final navigator = Navigator.of(context);
     final changed = _initial != null && _snapshot() != _initial;
-    if (changed && !await confirm(context, 'Änderungen verwerfen?', action: 'Verwerfen', cancel: 'Weiter bearbeiten')) return;
+    if (changed && !await confirm(context, 'Änderungen verwerfen?', action: 'Verwerfen', cancel: 'Weiter bearbeiten'))
+      return;
     if (mounted) navigator.pop();
   }
 
@@ -586,13 +577,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           // Stays the chosen color while the form scrolls below it.
           scrolledUnderElevation: color == null ? null : 0,
           title: const Text('Profil bearbeiten'),
-          actions: [
-            IconButton(
-              tooltip: 'Speichern',
-              icon: const Icon(Icons.check),
-              onPressed: _saving ? null : _save,
-            ),
-          ],
+          actions: [IconButton(tooltip: 'Speichern', icon: const Icon(Icons.check), onPressed: _saving ? null : _save)],
         ),
         body: SafeArea(
           child: Column(

@@ -53,7 +53,11 @@ class _PluginNotifications implements SystemNotifications {
       await _plugin
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
           ?.createNotificationChannel(
-            AndroidNotificationChannel(_channel.channelId, _channel.channelName, description: _channel.channelDescription),
+            AndroidNotificationChannel(
+              _channel.channelId,
+              _channel.channelName,
+              description: _channel.channelDescription,
+            ),
           );
     } catch (_) {
       // Without them the app works as before.

@@ -68,12 +68,33 @@ List<_Area> _areasFor(FamilyType type, {required bool isAdmin}) => [
   const _Area('Einkaufen', 'Einkaufslisten', Icons.shopping_cart_outlined, Color(0xFF5E8C2B), ShoppingScreen()),
   const _Area('Fotos', 'Meine Fotos & Alben', Icons.photo_library_outlined, Color(0xFFB83E6F), PhotosScreen()),
   const _Area('Listen', 'Aufgaben', Icons.checklist, Color(0xFF2E7D5B), ListsScreen(), comingSoon: true),
-  const _Area('Dokumente', 'Wichtige Unterlagen', Icons.folder_outlined, Color(0xFF8A6D1F), DocumentsScreen(), comingSoon: true),
+  const _Area(
+    'Dokumente',
+    'Wichtige Unterlagen',
+    Icons.folder_outlined,
+    Color(0xFF8A6D1F),
+    DocumentsScreen(),
+    comingSoon: true,
+  ),
   const _Area('Mahlzeiten', 'Essensplaner', Icons.restaurant_menu, Color(0xFFC2571A), MealsScreen(), comingSoon: true),
-  const _Area('Besondere Tage', 'Festtage & Gedenktage', Icons.celebration_outlined, Color(0xFF1E8A99), SpecialDaysScreen(), comingSoon: true),
+  const _Area(
+    'Besondere Tage',
+    'Festtage & Gedenktage',
+    Icons.celebration_outlined,
+    Color(0xFF1E8A99),
+    SpecialDaysScreen(),
+    comingSoon: true,
+  ),
   // Named after the kind of family, for everyone in it.
   _Area(type.label, 'Mitglieder', Icons.groups_outlined, const Color(0xFF3F7D8C), const MembersScreen()),
-  if (isAdmin) _Area('Verwaltung', 'Mitglieder & Einstellungen', Icons.settings_outlined, const Color(0xFF55636B), const SettingsScreen()),
+  if (isAdmin)
+    _Area(
+      'Verwaltung',
+      'Mitglieder & Einstellungen',
+      Icons.settings_outlined,
+      const Color(0xFF55636B),
+      const SettingsScreen(),
+    ),
 ];
 
 class DashboardScreen extends StatelessWidget {
@@ -97,9 +118,7 @@ class DashboardScreen extends StatelessWidget {
           IconButton(
             tooltip: 'Profil',
             icon: UserAvatar(session.displayName, color: family.color, photo: family.avatar),
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const ProfileScreen())),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileScreen())),
           ),
           const SizedBox(width: 8),
         ],
@@ -123,10 +142,7 @@ class DashboardScreen extends StatelessWidget {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               sliver: SliverToBoxAdapter(
-                child: Text(
-                  'Hallo ${session.displayName}',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
+                child: Text('Hallo ${session.displayName}', style: Theme.of(context).textTheme.headlineSmall),
               ),
             ),
             SliverPadding(
@@ -299,7 +315,9 @@ class _Footer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final role = family.type.roleLabel(family.role) + (family.isAdmin ? ', Admin' : '');
-    final style = Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final style = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return SafeArea(
       top: false,
       child: Padding(
@@ -332,21 +350,14 @@ class _AreaTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Deriving the colors from a scheme keeps tiles readable in dark mode.
-    final colors = ColorScheme.fromSeed(
-      seedColor: area.color,
-      brightness: Theme.of(context).brightness,
-    );
+    final colors = ColorScheme.fromSeed(seedColor: area.color, brightness: Theme.of(context).brightness);
     final text = Theme.of(context).textTheme;
     return Card(
       elevation: 0,
       color: colors.primaryContainer,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: area.comingSoon
-            ? null
-            : () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => area.page)),
+        onTap: area.comingSoon ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => area.page)),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -388,10 +399,7 @@ class _AreaTile extends StatelessWidget {
               const Spacer(),
               Text(
                 area.title,
-                style: text.titleMedium?.copyWith(
-                  color: colors.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: text.titleMedium?.copyWith(color: colors.onPrimaryContainer, fontWeight: FontWeight.w600),
               ),
               Text(
                 area.subtitle,
@@ -422,10 +430,7 @@ class _FamilySwitcher extends StatelessWidget {
         if (id == _newFamily) {
           showCreateFamilyDialog(context);
         } else {
-          guarded(
-            context,
-            () => session.select(session.families.firstWhere((f) => f.id == id)),
-          );
+          guarded(context, () => session.select(session.families.firstWhere((f) => f.id == id)));
         }
       },
       itemBuilder: (context) => [
@@ -454,20 +459,14 @@ class _FamilySwitcher extends StatelessWidget {
           const PopupMenuDivider(),
           const PopupMenuItem(
             value: _newFamily,
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.add),
-              title: Text('Neuer Kreis'),
-            ),
+            child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.add), title: Text('Neuer Kreis')),
           ),
         ],
       ],
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Flexible(
-            child: Text(session.current!.name, overflow: TextOverflow.ellipsis),
-          ),
+          Flexible(child: Text(session.current!.name, overflow: TextOverflow.ellipsis)),
           const Icon(Icons.arrow_drop_down),
         ],
       ),
@@ -485,25 +484,17 @@ class _NoFamilyScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kintura'),
-        actions: [
-          TextButton(onPressed: session.signOut, child: const Text('Abmelden')),
-        ],
+        actions: [TextButton(onPressed: session.signOut, child: const Text('Abmelden'))],
       ),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (session.invitations.isNotEmpty)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: InvitationCards(),
-              ),
+              const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 24), child: InvitationCards()),
             const Text('Du gehörst noch zu keinem Kreis.'),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => showCreateFamilyDialog(context),
-              child: const Text('Kreis anlegen'),
-            ),
+            FilledButton(onPressed: () => showCreateFamilyDialog(context), child: const Text('Kreis anlegen')),
           ],
         ),
       ),
@@ -511,10 +502,8 @@ class _NoFamilyScreen extends StatelessWidget {
   }
 }
 
-Future<void> showCreateFamilyDialog(BuildContext context) => showDialog(
-  context: context,
-  builder: (_) => const _CreateFamilyDialog(),
-);
+Future<void> showCreateFamilyDialog(BuildContext context) =>
+    showDialog(context: context, builder: (_) => const _CreateFamilyDialog());
 
 class _CreateFamilyDialog extends StatefulWidget {
   const _CreateFamilyDialog();
@@ -536,10 +525,7 @@ class _CreateFamilyDialogState extends State<_CreateFamilyDialog> {
   Future<void> _save() async {
     final session = SessionScope.of(context);
     final navigator = Navigator.of(context);
-    final ok = await guarded(
-      context,
-      () => session.createFamily(_name.text.trim(), _type),
-    );
+    final ok = await guarded(context, () => session.createFamily(_name.text.trim(), _type));
     if (ok) navigator.pop();
   }
 
@@ -550,10 +536,7 @@ class _CreateFamilyDialogState extends State<_CreateFamilyDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          FamilyTypeField(
-            value: _type,
-            onChanged: (type) => setState(() => _type = type),
-          ),
+          FamilyTypeField(value: _type, onChanged: (type) => setState(() => _type = type)),
           const SizedBox(height: 16),
           TextField(
             controller: _name,
@@ -563,10 +546,7 @@ class _CreateFamilyDialogState extends State<_CreateFamilyDialog> {
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(onPressed: _save, child: const Text('Anlegen')),
       ],
     );

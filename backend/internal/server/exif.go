@@ -284,6 +284,35 @@ const (
 // photoThumbnail makes the small JPEG for grids, upright as the photo is meant to be
 // seen, and tells the photo's size the same way round.
 func photoThumbnail(data []byte, orientation int) (thumb []byte, width, height int, err error) {
+	return scalePhoto(data, orientation, func(w, h int) float64 { return float64(photoThumbSide) / float64(min(w, h)) },
+		draw.ApproxBiLinear, 80)
+}
+
+// photoViewSides are the sizes, by the long side, in which photos are shown on a whole
+// screen: a screen gets the smallest that covers it, so few versions are made and kept.
+var photoViewSides = []int{1280, 1920, 2560, 3840}
+
+// photoViewSide is the version for a screen whose long side has the given pixels.
+func photoViewSide(screen int) int {
+	for _, side := range photoViewSides {
+		if screen <= side {
+			return side
+		}
+	}
+	return photoViewSides[len(photoViewSides)-1]
+}
+
+// photoView makes the JPEG to show a photo on a screen, upright, its long side at most
+// side; a smaller photo keeps its size.
+func photoView(data []byte, orientation, side int) ([]byte, error) {
+	view, _, _, err := scalePhoto(data, orientation, func(w, h int) float64 { return float64(side) / float64(max(w, h)) },
+		draw.BiLinear, 85)
+	return view, err
+}
+
+// scalePhoto decodes a photo, shrinks it by what scale says for its stored size (never
+// enlarging) and turns it upright as a JPEG; it tells the photo's own size upright.
+func scalePhoto(data []byte, orientation int, scale func(w, h int) float64, scaler draw.Scaler, quality int) (out []byte, width, height int, err error) {
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, 0, err
@@ -297,21 +326,21 @@ func photoThumbnail(data []byte, orientation int) (thumb []byte, width, height i
 	}
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
-	scale := min(1, float64(photoThumbSide)/float64(min(w, h)))
-	tw, th := max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))
+	f := min(1, scale(w, h))
+	tw, th := max(1, int(float64(w)*f)), max(1, int(float64(h)*f))
 	small := image.NewRGBA(image.Rect(0, 0, tw, th))
 	// White under transparent parts, as JPEG has no transparency.
 	draw.Draw(small, small.Bounds(), image.White, image.Point{}, draw.Src)
-	draw.ApproxBiLinear.Scale(small, small.Bounds(), img, b, draw.Over, nil)
+	scaler.Scale(small, small.Bounds(), img, b, draw.Over, nil)
 	upright := orient(small, orientation)
-	var out bytes.Buffer
-	if err := jpeg.Encode(&out, upright, &jpeg.Options{Quality: 80}); err != nil {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, upright, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, 0, 0, err
 	}
 	if orientation >= 5 {
 		w, h = h, w
 	}
-	return out.Bytes(), w, h, nil
+	return buf.Bytes(), w, h, nil
 }
 
 // orient turns and mirrors src as the EXIF orientation says.

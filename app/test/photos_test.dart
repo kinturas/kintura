@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kintura/circle_filter.dart';
+import 'package:kintura/photo_cache.dart';
 import 'package:kintura/screens/event_edit_screen.dart' show PickedFile;
+import 'package:kintura/screens/chat_picker_screen.dart';
 import 'package:kintura/screens/photos_screen.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'widget_test.dart' show FakeBackend, MemoryTokens, disposeApp, pumpApp;
 
@@ -47,6 +50,8 @@ Future<void> _openAlbums(WidgetTester tester) async {
 
 void main() {
   tearDown(() => pickPhotos = () async => const []);
+  // Photos loaded in one test belong to its clock, which is gone in the next.
+  setUp(photoCache.clear);
 
   testWidgets('die Kachel steht gleich nach Einkaufen', (tester) async {
     await pumpApp(tester, FakeBackend(), MemoryTokens()..token = 't1');
@@ -179,6 +184,71 @@ void main() {
     await disposeApp(tester);
   });
 
+  testWidgets('ein Foto kommt so groß wie der Bildschirm, die nächsten 20 im Voraus', (tester) async {
+    final backend = FakeBackend()
+      ..myPhotos = [
+        for (var i = 0; i < 30; i++) _photo('q$i', '2024-07-${(30 - i).toString().padLeft(2, '0')}T10:00:00'),
+      ];
+    await _openPhotos(tester, backend);
+    await tester.tap(find.byKey(const ValueKey('photo-q0')));
+    await tester.pumpAndSettle();
+    final views = {
+      for (final read in backend.photoReads)
+        if (RegExp(r'^/images/(\w+)/view\?size=\d+$').firstMatch(read) case final m?) m.group(1),
+    };
+    expect(views, {for (var i = 0; i <= 20; i++) 'q$i'});
+    // The photo itself only through the download.
+    expect(backend.photoReads.where((read) => RegExp(r'^/images/\w+$').hasMatch(read)), isEmpty);
+    await disposeApp(tester);
+  });
+
+  testWidgets('Senden: als Kopie in einen Chat, oder teilen mit anderen Apps', (tester) async {
+    final backend = FakeBackend()
+      ..myPhotos = [_photo('p1', '2024-07-20T10:00:00')]
+      ..chats = [
+        {'id': 'c1', 'family_id': 'f1', 'kind': 'group', 'name': 'Urlaub', 'color': '', 'can_write': true},
+        {'id': 'c2', 'family_id': 'f1', 'kind': 'group', 'name': 'Nur lesen', 'color': '', 'can_write': false},
+      ];
+    final shared = <ShareParams>[];
+    final realShare = sharePicture;
+    sharePicture = (params) async => shared.add(params);
+    addTearDown(() => sharePicture = realShare);
+    await _openPhotos(tester, backend);
+    await tester.tap(find.byKey(const ValueKey('photo-p1')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('photo-send')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('photo-send-chat')));
+    await tester.pumpAndSettle();
+    expect(find.text('Foto senden an'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-pick-c2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('chat-pick-c1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Foto an „Urlaub“ senden?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Senden'));
+    await tester.pumpAndSettle();
+    expect(backend.writes['POST photos'], {'photo_id': 'p1', 'family_id': 'f1'});
+    expect(find.text('An „Urlaub“ gesendet.'), findsOneWidget);
+    expect(find.text('Foto senden an'), findsNothing);
+    // The chat opens; back leads to the photo.
+    expect(find.byKey(const Key('chat-input')), findsOneWidget);
+    Navigator.of(tester.element(find.byKey(const Key('chat-input')))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('photo-send')), findsOneWidget);
+
+    // Shared is the photo itself, not the version for the screen.
+    backend.photoReads.clear();
+    await tester.tap(find.byKey(const Key('photo-send')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('photo-share')));
+    await tester.pumpAndSettle();
+    expect(backend.photoReads, ['/images/p1']);
+    expect(shared.single.fileNameOverrides, ['p1.jpg']);
+    expect(shared.single.files!.single.mimeType, 'image/jpeg');
+    await disposeApp(tester);
+  });
+
   testWidgets('am Computer Pfeile links und rechts', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final backend = FakeBackend()
@@ -251,12 +321,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('album-al1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('photo-p1')), findsOneWidget);
+    // Who added it, on the tile.
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('photo-owner-p1')), matching: find.text('Anna')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('album-add')));
     await tester.pumpAndSettle();
     expect(find.text('Fotos hochladen'), findsOneWidget);
     await tester.tap(find.text('Aus meinen Fotos'));
     await tester.pumpAndSettle();
+    // Among one's own photos, no names.
+    expect(find.byKey(const ValueKey('photo-owner-p1')), findsNothing);
     // What is in the album is ticked; tapping toggles.
     expect(find.byKey(const ValueKey('photo-check-p1-true')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-check-p2-false')), findsOneWidget);

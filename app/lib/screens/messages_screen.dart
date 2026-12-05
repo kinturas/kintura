@@ -16,10 +16,7 @@ final chatsRead = ValueNotifier(0);
 /// The query for the circles in view, with [extra] parameters.
 String _chatsPath(AppSession session, String path, [Map<String, String> extra = const {}]) => Uri(
   path: path,
-  queryParameters: {
-    ...extra,
-    if (!allCircles.value && session.current != null) 'family': session.current!.id,
-  },
+  queryParameters: {...extra, if (!allCircles.value && session.current != null) 'family': session.current!.id},
 ).toString().replaceFirst(RegExp(r'\?$'), '');
 
 /// What a message says in a list or a notification: its words, or what it carries.

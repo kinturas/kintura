@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kinturas/kintura/backend/internal/database"
+	"github.com/kinturas/kintura/backend/internal/storage"
 )
 
 // Fotos: everyone's own photos in a circle (Meine Fotos), which only they see, and
@@ -240,8 +242,70 @@ func (s *Server) getPhotoThumb(w http.ResponseWriter, r *http.Request, c reqCtx)
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("Cache-Control", photoCaching)
 	_, err := w.Write(thumb)
+	return err
+}
+
+// photoCaching lets the browser keep the versions of a photo made for showing, which
+// never change: a photo is not edited, only deleted.
+const photoCaching = "private, max-age=31536000, immutable"
+
+// photoViewKey is where the version of a photo for screens up to side pixels is kept,
+// next to the photo under key; see fileKey.
+func photoViewKey(key string, side int) string { return key + "-view-" + strconv.Itoa(side) }
+
+// photoViewSlots limits how many photos are made smaller at once: each decoded photo
+// takes up to a few hundred MB, and a phone asks for a whole row of them ahead.
+var photoViewSlots = make(chan struct{}, 2)
+
+// getPhotoView is a photo as large as the screen it is shown on, whose long side in
+// pixels ?size= gives; made once per size (see photoViewSide) and then kept. Only the
+// download gives the photo itself.
+func (s *Server) getPhotoView(w http.ResponseWriter, r *http.Request, c reqCtx) error {
+	ctx, id := r.Context(), r.PathValue("id")
+	if err := s.photoAccess(ctx, c, id); err != nil {
+		return err
+	}
+	screen, _ := strconv.Atoi(r.URL.Query().Get("size"))
+	key := fileKey(c.familyID, id)
+	viewKey := photoViewKey(key, photoViewSide(screen))
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", photoCaching)
+	if f, size, err := s.files.Get(ctx, viewKey); err == nil {
+		defer f.Close()
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+		_, err = io.Copy(w, f)
+		return err
+	} else if !errors.Is(err, storage.ErrNotFound) {
+		return err
+	}
+	select {
+	case photoViewSlots <- struct{}{}:
+		defer func() { <-photoViewSlots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	f, _, err := s.files.Get(ctx, key)
+	if err != nil {
+		return err
+	}
+	data, err := io.ReadAll(f)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	view, err := photoView(data, readExif(data).orientation, photoViewSide(screen))
+	if err != nil {
+		return err
+	}
+	// Without a copy kept it is made again next time, which is slower but no harm.
+	if _, err := s.files.Put(context.WithoutCancel(ctx), viewKey, bytes.NewReader(view), "image/jpeg"); err != nil {
+		s.logError(r, http.StatusInternalServerError, "Foto verkleinert ablegen: "+err.Error())
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(view)))
+	_, err = w.Write(view)
 	return err
 }
 
@@ -523,9 +587,9 @@ func (s *Server) listAlbumPhotos(w http.ResponseWriter, r *http.Request, c reqCt
 		direction = "DESC"
 	}
 	rows, err := queryRows(ctx, s.db,
-		`SELECT p.file_id AS id, f.name, p.taken_at, p.width, p.height, p.description, p.user_id, COALESCE(m.name, '') AS owner_name, ap.added_at
+		`SELECT p.file_id AS id, f.name, p.taken_at, p.width, p.height, p.description, p.user_id, COALESCE(NULLIF(m.name, ''), u.name, '') AS owner_name, ap.added_at
 		 FROM photo_album_photos ap JOIN photos p ON p.file_id = ap.file_id JOIN files f ON f.id = p.file_id
-		 LEFT JOIN memberships m ON m.family_id = p.family_id AND m.user_id = p.user_id
+		 LEFT JOIN memberships m ON m.family_id = p.family_id AND m.user_id = p.user_id LEFT JOIN users u ON u.id = p.user_id
 		 WHERE ap.album_id = ? ORDER BY p.taken_at `+direction+`, ap.added_at `+direction+`, p.file_id`, id)
 	if err != nil {
 		return err

@@ -186,9 +186,9 @@ class _CalendarScreenState extends State<CalendarScreen> with LiveReload {
   }
 
   Future<void> _add() async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EventEditScreen(day: _selected)),
-    );
+    final changed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => EventEditScreen(day: _selected)));
     if (changed == true) _load();
   }
 
@@ -201,12 +201,7 @@ class _CalendarScreenState extends State<CalendarScreen> with LiveReload {
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => EventDetailScreen(
-          entry: entry,
-          firstWeekday: _firstWeekday,
-          fetch: _fetch,
-          onChanged: _load,
-        ),
+        builder: (_) => EventDetailScreen(entry: entry, firstWeekday: _firstWeekday, fetch: _fetch, onChanged: _load),
       ),
     );
   }
@@ -350,7 +345,11 @@ class _CalendarScreenState extends State<CalendarScreen> with LiveReload {
           // the platform is that of the browser's device.
           if (_view == 'month' && _hasMouse(context)) ...[
             IconButton(tooltip: 'Voriger Monat', icon: const Icon(Icons.chevron_left), onPressed: () => _moveMonth(-1)),
-            IconButton(tooltip: 'Nächster Monat', icon: const Icon(Icons.chevron_right), onPressed: () => _moveMonth(1)),
+            IconButton(
+              tooltip: 'Nächster Monat',
+              icon: const Icon(Icons.chevron_right),
+              onPressed: () => _moveMonth(1),
+            ),
           ],
           PopupMenuButton<String>(
             tooltip: 'Ansicht',
@@ -358,15 +357,10 @@ class _CalendarScreenState extends State<CalendarScreen> with LiveReload {
             initialValue: _view,
             onSelected: _setView,
             itemBuilder: (context) => [
-              for (final entry in _viewLabels.entries)
-                PopupMenuItem(value: entry.key, child: Text(entry.value)),
+              for (final entry in _viewLabels.entries) PopupMenuItem(value: entry.key, child: Text(entry.value)),
             ],
           ),
-          IconButton(
-            tooltip: 'Kalender verwalten',
-            icon: const Icon(Icons.edit_calendar_outlined),
-            onPressed: _manage,
-          ),
+          IconButton(tooltip: 'Kalender verwalten', icon: const Icon(Icons.edit_calendar_outlined), onPressed: _manage),
         ],
       ),
       bottomNavigationBar: BottomAppBar(
@@ -466,7 +460,9 @@ class _MemberFilterScreenState extends State<_MemberFilterScreen> {
               if (!_showAll) ...[
                 const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('Zeigt nur die Termine aus dem Standardkalender, bei denen die gewählten Mitglieder Teilnehmer sind. Andere Kalender werden ausgeblendet.'),
+                  child: Text(
+                    'Zeigt nur die Termine aus dem Standardkalender, bei denen die gewählten Mitglieder Teilnehmer sind. Andere Kalender werden ausgeblendet.',
+                  ),
                 ),
                 CheckboxListTile(
                   key: const Key('members-all'),
@@ -478,7 +474,11 @@ class _MemberFilterScreenState extends State<_MemberFilterScreen> {
                 const Divider(height: 1),
                 for (final member in members)
                   CheckboxListTile(
-                    secondary: UserAvatar(member['name'] as String, color: member['color'] as String, photo: member['avatar'] as String? ?? ''),
+                    secondary: UserAvatar(
+                      member['name'] as String,
+                      color: member['color'] as String,
+                      photo: member['avatar'] as String? ?? '',
+                    ),
                     title: Text(member['name'] as String),
                     value: selected.contains(member['id']),
                     onChanged: (on) {

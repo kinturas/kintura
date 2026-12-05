@@ -12,9 +12,7 @@ const _maxUploadSide = 1024;
 Future<Uint8List?> pickAndCropAvatar(BuildContext context) async {
   final picked = await AvatarCropScreen.pickImage();
   if (picked == null || !context.mounted) return null;
-  return Navigator.of(context).push<Uint8List>(
-    MaterialPageRoute(builder: (_) => AvatarCropScreen(image: picked)),
-  );
+  return Navigator.of(context).push<Uint8List>(MaterialPageRoute(builder: (_) => AvatarCropScreen(image: picked)));
 }
 
 /// A JPEG of at most [_maxUploadSide] on each side, so that photos from a phone stay small.

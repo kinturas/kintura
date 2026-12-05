@@ -445,10 +445,7 @@ Map<String, Article> mergeArticles(List<dynamic> rows) {
     if (row['custom'] == true) {
       articles[name] = Article(name, category.isEmpty ? ownCategory : category, icon, custom: true);
     } else if (articles[name] case final article?) {
-      articles[name] = article.copyWith(
-        icon: icon.isEmpty ? null : icon,
-        category: category.isEmpty ? null : category,
-      );
+      articles[name] = article.copyWith(icon: icon.isEmpty ? null : icon, category: category.isEmpty ? null : category);
     }
   }
   return articles;

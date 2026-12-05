@@ -73,42 +73,89 @@ void main() {
       expect(own('items_added', names: ['Milch', 'Brot']), 'Du hast 2 Artikel auf „X“ gesetzt: Milch, Brot.');
       expect(own('event_added', names: ['Ben']), 'Du hast Ben zum Termin „X“ hinzugefügt.');
       expect(own('event_removed', names: ['Ben', 'Cara']), 'Du hast Ben und Cara aus dem Termin „X“ herausgenommen.');
-      expect(own('list_added', names: ['Ben', 'Cara'], count: 4), 'Du hast Ben, Cara und 2 weitere zur Einkaufsliste „X“ hinzugefügt.');
+      expect(
+        own('list_added', names: ['Ben', 'Cara'], count: 4),
+        'Du hast Ben, Cara und 2 weitere zur Einkaufsliste „X“ hinzugefügt.',
+      );
       expect(own('list_readable', names: ['Ben']), 'Du hast Ben die Einkaufsliste „X“ zum Ansehen freigegeben.');
       expect(own('event_all'), 'Du hast den Termin „X“ für alle angelegt.');
       expect(own('list_deleted'), 'Du hast die Einkaufsliste „X“ gelöscht.');
       expect(own('items_done', names: ['Milch']), 'Du hast Milch auf „X“ abgehakt.');
       expect(own('event_comment', names: ['Bin dabei']), 'Du hast den Termin „X“ kommentiert: „Bin dabei“.');
-      expect(own('list_comment', names: ['Bringe Salat']), 'Du hast die Einkaufsliste „X“ kommentiert: „Bringe Salat“.');
       expect(
-        activityText({'kind': 'list_comment', 'actor_name': 'Ben', 'title': 'X', 'names': ['Super'], 'count': 1}),
+        own('list_comment', names: ['Bringe Salat']),
+        'Du hast die Einkaufsliste „X“ kommentiert: „Bringe Salat“.',
+      );
+      expect(
+        activityText({
+          'kind': 'list_comment',
+          'actor_name': 'Ben',
+          'title': 'X',
+          'names': ['Super'],
+          'count': 1,
+        }),
         'Ben hat die Einkaufsliste „X“ kommentiert: „Super“.',
       );
       expect(
-        activityText({'kind': 'event_comment', 'actor_name': 'Ben', 'title': 'X', 'names': ['Komme später'], 'count': 1}),
+        activityText({
+          'kind': 'event_comment',
+          'actor_name': 'Ben',
+          'title': 'X',
+          'names': ['Komme später'],
+          'count': 1,
+        }),
         'Ben hat den Termin „X“ kommentiert: „Komme später“.',
       );
-      expect(activityText({'kind': 'event_comment', 'actor_name': 'Ben', 'title': 'X'}), 'Ben hat den Termin „X“ kommentiert.');
+      expect(
+        activityText({'kind': 'event_comment', 'actor_name': 'Ben', 'title': 'X'}),
+        'Ben hat den Termin „X“ kommentiert.',
+      );
 
       // Changed and deleted comments.
-      expect(own('event_comment_edited', names: ['Bin später da']),
-          'Du hast deinen Kommentar zum Termin „X“ bearbeitet: „Bin später da“.');
+      expect(
+        own('event_comment_edited', names: ['Bin später da']),
+        'Du hast deinen Kommentar zum Termin „X“ bearbeitet: „Bin später da“.',
+      );
       expect(own('list_comment_deleted'), 'Du hast deinen Kommentar zur Einkaufsliste „X“ gelöscht.');
       expect(own('event_comment_deleted', names: ['Ben']), 'Du hast den Kommentar von Ben zum Termin „X“ gelöscht.');
       expect(
-        activityText({'kind': 'list_comment_edited', 'actor_name': 'Ben', 'title': 'X', 'names': ['Doch Käse'], 'count': 1}),
+        activityText({
+          'kind': 'list_comment_edited',
+          'actor_name': 'Ben',
+          'title': 'X',
+          'names': ['Doch Käse'],
+          'count': 1,
+        }),
         'Ben hat einen Kommentar zur Einkaufsliste „X“ bearbeitet: „Doch Käse“.',
       );
       expect(
-        activityText({'kind': 'event_comment_deleted', 'actor_name': 'Ben', 'title': 'X', 'names': <String>[], 'count': 0}),
+        activityText({
+          'kind': 'event_comment_deleted',
+          'actor_name': 'Ben',
+          'title': 'X',
+          'names': <String>[],
+          'count': 0,
+        }),
         'Ben hat einen Kommentar zum Termin „X“ gelöscht.',
       );
       expect(
-        activityText({'kind': 'list_comment_deleted', 'actor_name': 'Anna', 'title': 'X', 'names': ['Ben'], 'count': 1}),
+        activityText({
+          'kind': 'list_comment_deleted',
+          'actor_name': 'Anna',
+          'title': 'X',
+          'names': ['Ben'],
+          'count': 1,
+        }),
         'Anna hat den Kommentar von Ben zur Einkaufsliste „X“ gelöscht.',
       );
       expect(
-        activityText({'kind': 'items_done', 'actor_name': 'Ben', 'title': 'X', 'names': ['Milch', 'Brot'], 'count': 2}),
+        activityText({
+          'kind': 'items_done',
+          'actor_name': 'Ben',
+          'title': 'X',
+          'names': ['Milch', 'Brot'],
+          'count': 2,
+        }),
         'Ben hat 2 Artikel auf „X“ abgehakt: Milch, Brot.',
       );
     });
@@ -131,8 +178,13 @@ void main() {
         ..activitiesUnread = 2
         ..upcoming = [
           {
-            'id': 'e1', 'title': 'Zahnarzt', 'start_local': '2099-01-01T10:00', 'end_local': '2099-01-01T11:00',
-            'all_day': false, 'location': 'Praxis', 'color': '#3567B5',
+            'id': 'e1',
+            'title': 'Zahnarzt',
+            'start_local': '2099-01-01T10:00',
+            'end_local': '2099-01-01T11:00',
+            'all_day': false,
+            'location': 'Praxis',
+            'color': '#3567B5',
           },
         ]
         ..activities = [
@@ -180,9 +232,15 @@ void main() {
 
     testWidgets('ein Kommentar zu einer Einkaufsliste öffnet die Kommentare', (tester) async {
       final backend = FakeBackend()
-        ..activities = [_activity('a1', 'list_comment', 'Wocheneinkauf', names: ['Bitte Käse'])]
+        ..activities = [
+          _activity('a1', 'list_comment', 'Wocheneinkauf', names: ['Bitte Käse']),
+        ]
         ..shoppingComments.add({
-          'id': 'c0', 'body': 'Bitte Käse', 'created_at': '2026-11-22T09:00:00Z', 'author_id': 'u2', 'author_name': 'Ben',
+          'id': 'c0',
+          'body': 'Bitte Käse',
+          'created_at': '2026-11-22T09:00:00Z',
+          'author_id': 'u2',
+          'author_name': 'Ben',
         });
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
       await tester.tap(find.text('Aktuelles'));
@@ -201,12 +259,20 @@ void main() {
     });
 
     testWidgets('ein Eintrag zu einer Einkaufsliste öffnet sie', (tester) async {
-      final backend = FakeBackend()..activities = [_activity('a1', 'items_added', 'Wocheneinkauf', names: ['Milch'])];
+      final backend = FakeBackend()
+        ..activities = [
+          _activity('a1', 'items_added', 'Wocheneinkauf', names: ['Milch']),
+        ];
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
       await tester.tap(find.text('Aktuelles'));
       await tester.pumpAndSettle();
-      expect(find.text('Noch nichts. Hier steht, wenn dich jemand zu einem Termin oder einer Einkaufsliste '
-          'hinzufügt oder etwas daran ändert.'), findsNothing);
+      expect(
+        find.text(
+          'Noch nichts. Hier steht, wenn dich jemand zu einem Termin oder einer Einkaufsliste '
+          'hinzufügt oder etwas daran ändert.',
+        ),
+        findsNothing,
+      );
       expect(find.text('Es stehen keine Termine für dich an.'), findsOneWidget);
       expect(find.byKey(const Key('upcoming-all')), findsNothing);
       await tester.tap(find.text('Ben hat Milch auf „Wocheneinkauf“ gesetzt.'));
@@ -239,8 +305,22 @@ void main() {
 
     testWidgets('das Kreis-Menü zeigt je Kreis, was es Neues gibt', (tester) async {
       final backend = FakeBackend()
-        ..extraFamilies.add({'id': 'f2', 'name': 'Kegelclub', 'type': 'friends', 'role': 'user', 'is_admin': false, 'color': ''})
-        ..extraFamilies.add({'id': 'f3', 'name': 'Chor', 'type': 'friends', 'role': 'user', 'is_admin': false, 'color': ''})
+        ..extraFamilies.add({
+          'id': 'f2',
+          'name': 'Kegelclub',
+          'type': 'friends',
+          'role': 'user',
+          'is_admin': false,
+          'color': '',
+        })
+        ..extraFamilies.add({
+          'id': 'f3',
+          'name': 'Chor',
+          'type': 'friends',
+          'role': 'user',
+          'is_admin': false,
+          'color': '',
+        })
         ..activitiesUnread = 2
         ..unreadElsewhere = {'f2': 3, 'f3': 0};
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
@@ -271,7 +351,12 @@ void main() {
     testWidgets('alle Kreise mit ihrem Namen, oder nur der aktuelle', (tester) async {
       final backend = FakeBackend()
         ..extraFamilies.add({
-          'id': 'f2', 'name': 'Kegelclub', 'type': 'friends', 'role': 'user', 'is_admin': false, 'color': '',
+          'id': 'f2',
+          'name': 'Kegelclub',
+          'type': 'friends',
+          'role': 'user',
+          'is_admin': false,
+          'color': '',
           'family_color': '#7B4FB0',
         })
         ..activities = [
@@ -283,7 +368,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ben hat Bier auf „Vereinsheim“ gesetzt.'), findsOneWidget);
       expect(find.text('Du hast Milch auf „Wocheneinkauf“ gesetzt.'), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('circle-f2')), matching: find.text('Kegelclub')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('circle-f2')), matching: find.text('Kegelclub')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('circle-f1')), findsOneWidget);
       final label = tester.widget<Container>(find.byKey(const ValueKey('circle-f2')));
       expect((label.decoration! as BoxDecoration).color, const Color(0xFF7B4FB0));
@@ -313,10 +401,7 @@ void main() {
       final backend = FakeBackend()
         ..eventRows = [row]
         ..eventDetail = eventDetailRow({'start_at': row['start_at'], 'end_at': row['end_at']})
-        ..activities = [
-          _activity('a1', 'event_changed', 'Zahnarzt'),
-          _activity('a2', 'event_deleted', 'Grillen'),
-        ];
+        ..activities = [_activity('a1', 'event_changed', 'Zahnarzt'), _activity('a2', 'event_deleted', 'Grillen')];
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
       await tester.tap(find.text('Aktuelles'));
       await tester.pumpAndSettle();
@@ -341,12 +426,16 @@ void main() {
           {...row, 'family_id': 'f1'},
           for (var i = 2; i <= 7; i++)
             {
-              'id': 'e$i', 'family_id': 'f1', 'title': 'Termin $i',
+              'id': 'e$i',
+              'family_id': 'f1',
+              'title': 'Termin $i',
               'start_at': start.add(Duration(days: i)).toUtc().toIso8601String(),
               'end_at': start.add(Duration(days: i, hours: 1)).toUtc().toIso8601String(),
               'start_local': start.add(Duration(days: i)).toIso8601String().substring(0, 16),
               'end_local': start.add(Duration(days: i, hours: 1)).toIso8601String().substring(0, 16),
-              'all_day': false, 'location': '', 'color': '',
+              'all_day': false,
+              'location': '',
+              'color': '',
             },
         ];
       await pumpApp(tester, backend, MemoryTokens()..token = 't1');
@@ -385,7 +474,13 @@ void main() {
       expect(find.byKey(const ValueKey('article-Käse')), findsNothing);
 
       backend.shoppingItems.add({
-        'id': 'i9', 'name': 'Käse', 'amount': '', 'note': '', 'urgency': '', 'done': false, 'photo_ids': <String>[],
+        'id': 'i9',
+        'name': 'Käse',
+        'amount': '',
+        'note': '',
+        'urgency': '',
+        'done': false,
+        'photo_ids': <String>[],
       });
       session.live.emit(const LiveEvent('f1', 'shopping'));
       await tester.pump(const Duration(seconds: 1));
