@@ -322,8 +322,8 @@ func TestKnownUserLogsInWithCode(t *testing.T) {
 func TestLoginMailHoldsTheCodeAndNoLink(t *testing.T) {
 	e := newEnv(t)
 	e.startLogin("a@example.de")
-	// The code is typed into the app; a link with a token would log in whoever opens it.
-	if strings.Contains(e.mailer.last, "token=") || !strings.Contains(e.mailer.last, "Kintura im Browser: http://test\n") {
+	// The code is typed into the app; the mail carries no link at all.
+	if strings.Contains(e.mailer.last, "token=") || strings.Contains(e.mailer.last, "http") {
 		t.Errorf("login mail: %s", e.mailer.last)
 	}
 	for _, path := range []string{"/login?token=x", "/api/auth/poll"} {

@@ -73,10 +73,10 @@ func (s *Server) authRequest(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	// The code alone: it is typed into the app, and no link in a mail logs anyone in.
+	// The code alone, without any link: it is typed into the app that asked for it.
 	body := fmt.Sprintf("Hallo,\n\ndein Anmeldecode für Kintura lautet:\n\n    %s\n\n"+
-		"Gib ihn in der App ein. Er ist 15 Minuten gültig. Falls du das nicht warst, ignoriere diese Mail einfach.\n\n%s",
-		code, s.appLinks())
+		"Gib ihn in der App ein. Er ist 15 Minuten gültig. Falls du das nicht warst, ignoriere diese Mail einfach.\n",
+		code)
 	if err := s.mailer.Send(email, "Dein Anmeldecode für Kintura", body); err != nil {
 		scopeOf(r).email = email
 		return &apiError{http.StatusBadGateway, "Die E-Mail konnte nicht versendet werden.", fmt.Errorf("Anmelde-Mail: %w", err)}
