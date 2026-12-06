@@ -41,12 +41,21 @@ func readExif(data []byte) (info exifInfo) {
 			info = exifInfo{orientation: 1}
 		}
 	}()
+	if segment := exifSegment(data); segment != nil {
+		return parseTIFF(segment[10:])
+	}
+	return info
+}
+
+// exifSegment is the APP1 segment of a JPEG that holds EXIF, with its marker and length,
+// or nil.
+func exifSegment(data []byte) []byte {
 	if len(data) < 4 || data[0] != 0xFF || data[1] != 0xD8 {
-		return info
+		return nil
 	}
 	for pos := 2; pos+4 <= len(data); {
 		if data[pos] != 0xFF {
-			return info
+			return nil
 		}
 		marker := data[pos+1]
 		if marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7) || marker == 0x01 {
@@ -55,19 +64,18 @@ func readExif(data []byte) (info exifInfo) {
 		}
 		// The image data starts; EXIF comes before it.
 		if marker == 0xDA || marker == 0xD9 {
-			return info
+			return nil
 		}
 		length := int(binary.BigEndian.Uint16(data[pos+2:]))
 		if length < 2 || pos+2+length > len(data) {
-			return info
+			return nil
 		}
-		segment := data[pos+4 : pos+2+length]
-		if marker == 0xE1 && bytes.HasPrefix(segment, []byte("Exif\x00\x00")) {
-			return parseTIFF(segment[6:])
+		if marker == 0xE1 && length >= 8 && bytes.HasPrefix(data[pos+4:pos+2+length], []byte("Exif\x00\x00")) {
+			return data[pos : pos+2+length]
 		}
 		pos += 2 + length
 	}
-	return info
+	return nil
 }
 
 const (
@@ -279,68 +287,139 @@ const (
 	maxPhotoPixels = 64_000_000
 	// The thumbnail's short side, enough for a tile in a grid on a sharp screen.
 	photoThumbSide = 400
+	// The long side of the version a photo is shown in on a whole screen. There is only
+	// this one, made once when the photo comes in; sharp enough for phones and tablets.
+	photoViewSide = 1600
+	// The long side of the photo kept for downloading and sharing, unless the setting
+	// photos.keep_original says to keep it as it came; as large as a 4K screen.
+	photoOriginalSide = 3840
 )
 
 // photoThumbnail makes the small JPEG for grids, upright as the photo is meant to be
 // seen, and tells the photo's size the same way round.
 func photoThumbnail(data []byte, orientation int) (thumb []byte, width, height int, err error) {
-	return scalePhoto(data, orientation, func(w, h int) float64 { return float64(photoThumbSide) / float64(min(w, h)) },
-		draw.ApproxBiLinear, 80)
-}
-
-// photoViewSides are the sizes, by the long side, in which photos are shown on a whole
-// screen: a screen gets the smallest that covers it, so few versions are made and kept.
-var photoViewSides = []int{1280, 1920, 2560, 3840}
-
-// photoViewSide is the version for a screen whose long side has the given pixels.
-func photoViewSide(screen int) int {
-	for _, side := range photoViewSides {
-		if screen <= side {
-			return side
-		}
+	img, err := decodePhoto(data)
+	if err != nil {
+		return nil, 0, 0, err
 	}
-	return photoViewSides[len(photoViewSides)-1]
+	thumb, err = thumbOf(img, orientation)
+	width, height = uprightSize(img, orientation)
+	return thumb, width, height, err
 }
 
 // photoView makes the JPEG to show a photo on a screen, upright, its long side at most
-// side; a smaller photo keeps its size.
-func photoView(data []byte, orientation, side int) ([]byte, error) {
-	view, _, _, err := scalePhoto(data, orientation, func(w, h int) float64 { return float64(side) / float64(max(w, h)) },
-		draw.BiLinear, 85)
-	return view, err
+// photoViewSide; a smaller photo keeps its size.
+func photoView(data []byte, orientation int) ([]byte, error) {
+	img, err := decodePhoto(data)
+	if err != nil {
+		return nil, err
+	}
+	return viewOf(img, orientation)
 }
 
-// scalePhoto decodes a photo, shrinks it by what scale says for its stored size (never
-// enlarging) and turns it upright as a JPEG; it tells the photo's own size upright.
-func scalePhoto(data []byte, orientation int, scale func(w, h int) float64, scaler draw.Scaler, quality int) (out []byte, width, height int, err error) {
+// photoSet is what is kept of a photo: the thumbnail, the version for the screen and,
+// unless nil, a smaller photo in place of the one uploaded (see photoVersions).
+type photoSet struct {
+	thumb, view, original []byte
+	width, height         int // of the photo kept, upright
+}
+
+// photoVersions makes the thumbnail and the version for the screen from one decoding,
+// which takes most of the time; see photoThumbnail and photoView. Unless keepOriginal,
+// a photo whose long side is over photoOriginalSide is kept that large as a JPEG, with
+// its EXIF block, so it still tells when and where it was taken and how it stands.
+func photoVersions(data []byte, orientation int, keepOriginal bool) (photoSet, error) {
+	img, err := decodePhoto(data)
+	if err != nil {
+		return photoSet{}, err
+	}
+	var set photoSet
+	if set.thumb, err = thumbOf(img, orientation); err != nil {
+		return photoSet{}, err
+	}
+	if set.view, err = viewOf(img, orientation); err != nil {
+		return photoSet{}, err
+	}
+	set.width, set.height = uprightSize(img, orientation)
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	if keepOriginal || max(w, h) <= photoOriginalSide {
+		return set, nil
+	}
+	// As stored, not turned: the EXIF block that goes with it says how to turn it.
+	smaller, err := scaledJPEG(img, 1, float64(photoOriginalSide)/float64(max(w, h)), draw.BiLinear, 90)
+	if err != nil {
+		return photoSet{}, err
+	}
+	if exif := exifSegment(data); exif != nil {
+		smaller = append(append(append([]byte{}, smaller[:2]...), exif...), smaller[2:]...)
+	}
+	set.original = smaller
+	if config, _, err := image.DecodeConfig(bytes.NewReader(smaller)); err == nil {
+		set.width, set.height = config.Width, config.Height
+		if orientation >= 5 {
+			set.width, set.height = config.Height, config.Width
+		}
+	}
+	return set, nil
+}
+
+func thumbOf(img image.Image, orientation int) ([]byte, error) {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	return scaledJPEG(img, orientation, float64(photoThumbSide)/float64(min(w, h)), draw.ApproxBiLinear, 80)
+}
+
+func viewOf(img image.Image, orientation int) ([]byte, error) {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	return scaledJPEG(img, orientation, float64(photoViewSide)/float64(max(w, h)), draw.BiLinear, 85)
+}
+
+// decodePhoto decodes a photo that is not too large to hold in memory.
+func decodePhoto(data []byte) (image.Image, error) {
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
 	if config.Width <= 0 || config.Height <= 0 || config.Width*config.Height > maxPhotoPixels {
-		return nil, 0, 0, errPhotoTooLarge
+		return nil, errPhotoTooLarge
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, 0, 0, err
+	return img, err
+}
+
+// uprightSize is the size of a photo the way round it is meant to be seen.
+func uprightSize(img image.Image, orientation int) (width, height int) {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	if orientation >= 5 {
+		return h, w
 	}
+	return w, h
+}
+
+// scaledJPEG shrinks a photo by scale (never enlarging) and turns it upright as a JPEG.
+func scaledJPEG(img image.Image, orientation int, scale float64, scaler draw.Scaler, quality int) ([]byte, error) {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
-	f := min(1, scale(w, h))
+	f := min(1, scale)
 	tw, th := max(1, int(float64(w)*f)), max(1, int(float64(h)*f))
-	small := image.NewRGBA(image.Rect(0, 0, tw, th))
-	// White under transparent parts, as JPEG has no transparency.
-	draw.Draw(small, small.Bounds(), image.White, image.Point{}, draw.Src)
-	scaler.Scale(small, small.Bounds(), img, b, draw.Over, nil)
-	upright := orient(small, orientation)
+	// A good scaler takes time by the pixels of the source, which are many in a photo of
+	// a phone; a quick one first brings it to twice the size, which looks the same after.
+	if scaler == draw.BiLinear && f < 0.5 {
+		img = scaleTo(img, 2*tw, 2*th, draw.ApproxBiLinear)
+	}
+	upright := orient(scaleTo(img, tw, th, scaler), orientation)
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, upright, &jpeg.Options{Quality: quality}); err != nil {
-		return nil, 0, 0, err
+		return nil, err
 	}
-	if orientation >= 5 {
-		w, h = h, w
-	}
-	return buf.Bytes(), w, h, nil
+	return buf.Bytes(), nil
+}
+
+func scaleTo(img image.Image, w, h int, scaler draw.Scaler) *image.RGBA {
+	small := image.NewRGBA(image.Rect(0, 0, w, h))
+	// White under transparent parts, as JPEG has no transparency.
+	draw.Draw(small, small.Bounds(), image.White, image.Point{}, draw.Src)
+	scaler.Scale(small, small.Bounds(), img, img.Bounds(), draw.Over, nil)
+	return small
 }
 
 // orient turns and mirrors src as the EXIF orientation says.

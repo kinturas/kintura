@@ -225,15 +225,6 @@ func (s *Server) removeFile(w http.ResponseWriter, r *http.Request, familyID, id
 	return noContent(w)
 }
 
-// deleteStored deletes a stored file and, for a photo, the versions made to show it.
-func (s *Server) deleteStored(ctx context.Context, key string) error {
-	err := s.files.Delete(ctx, key)
-	for _, side := range photoViewSides {
-		err = errors.Join(err, s.files.Delete(ctx, photoViewKey(key, side)))
-	}
-	return err
-}
-
 // fileKey is where a file lies in the storage: in a folder of its family, named by its id.
 // Files stored before that lie without the folder and are not found until moved into it.
 func fileKey(familyID, id string) string { return familyID + "/" + id }

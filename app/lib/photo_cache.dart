@@ -55,6 +55,8 @@ class PhotoCache {
     final stored = await _store?.read(key);
     if (stored != null) return stored;
     final bytes = await api.getBytes(path);
+    // The server answers with nothing for a photo it has yet to make; it is not kept.
+    if (bytes.isEmpty) throw const PhotoPending();
     unawaited(_store?.write(key, bytes));
     return bytes;
   }
@@ -66,6 +68,15 @@ class PhotoCache {
     _used = 0;
     await _store?.clear();
   }
+}
+
+/// The server is still making this version of the photo; a live message with the
+/// topic `photo-view` tells when it is there.
+class PhotoPending implements Exception {
+  const PhotoPending();
+
+  @override
+  String toString() => 'Das Foto wird gerade vorbereitet.';
 }
 
 /// Photos on the device.

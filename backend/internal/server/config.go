@@ -53,7 +53,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if err := createPages(ctx, cfg.DB); err != nil {
 		return nil, err
 	}
-	return &Server{
+	s := &Server{
 		db:            cfg.DB,
 		files:         cfg.Files,
 		mailer:        cfg.Mailer,
@@ -69,7 +69,16 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		live:          newLiveHub(),
 		liveHeartbeat: liveHeartbeat,
 		push:          cfg.Push,
-	}, nil
+
+		photoViews: newPhotoViewQueue(),
+		background: context.Background(),
+	}
+	all, err := s.loadJobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.jobs = all
+	return s, nil
 }
 
 // Handler answers all requests.
@@ -77,6 +86,9 @@ func (s *Server) Handler() http.Handler { return s.routes() }
 
 // RunBackground starts what happens without a request.
 func (s *Server) RunBackground(ctx context.Context) {
+	s.background = ctx
+	go s.servePhotoViewQueue(ctx)
+	s.jobs.runAll(ctx)
 	go func() {
 		for range time.Tick(time.Hour) {
 			s.cleanup(ctx)

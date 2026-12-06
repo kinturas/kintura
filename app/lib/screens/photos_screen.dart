@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -21,22 +23,14 @@ const _familyKey = '_family';
 
 String _photosPath(String familyId) => '/api/families/$familyId/photos';
 
-/// The long sides in pixels of the versions the server makes to show photos on a
-/// screen, as on the server: a screen gets the smallest that covers it.
-const _viewSides = [1280, 1920, 2560, 3840];
-
-int _viewSide(BuildContext context) {
-  final pixels = MediaQuery.sizeOf(context).longestSide * MediaQuery.devicePixelRatioOf(context);
-  return _viewSides.firstWhere((side) => pixels <= side, orElse: () => _viewSides.last);
-}
-
-/// A photo from the cache or the server: the thumbnail, or with [side] the version for
-/// the screen. Only the download gives the photo itself.
-Future<Uint8List> _loadPhoto(ApiClient api, String familyId, String photoId, {int? side}) {
+/// A photo from the cache or the server: the thumbnail, or [full] the version for whole
+/// screens, which the server makes once, its long side 1600 pixels. Only the download
+/// gives the photo itself. Throws [PhotoPending] while the server has yet to make it.
+Future<Uint8List> _loadPhoto(ApiClient api, String familyId, String photoId, {bool full = false}) {
   final path = '${_photosPath(familyId)}/images/$photoId';
-  return side == null
-      ? photoCache.load(api, '${familyId}_${photoId}_thumb', '$path/thumb')
-      : photoCache.load(api, '${familyId}_${photoId}_$side', '$path/view?size=$side');
+  return full
+      ? photoCache.load(api, '${familyId}_${photoId}_display', '$path/display')
+      : photoCache.load(api, '${familyId}_${photoId}_thumb', '$path/thumb');
 }
 
 /// When a photo was taken, as it shows: the camera's own clock, or when it came in.
@@ -67,34 +61,77 @@ class PhotoImage extends StatefulWidget {
 class _PhotoImageState extends State<PhotoImage> {
   Future<Uint8List>? _bytes;
 
+  /// While the server makes the large version: its message that it is there, and
+  /// asking again now and then in case the message does not come.
+  StreamSubscription<LiveEvent>? _ready;
+  Timer? _retry;
+  int _tries = 0;
+
+  static const _retryAfter = [5, 10, 20, 30, 60];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_bytes != null) return;
-    _bytes = _loadPhoto(
-      SessionScope.of(context).api,
-      widget.familyId,
-      widget.photoId,
-      side: widget.full ? _viewSide(context) : null,
+    if (_bytes == null) _load();
+  }
+
+  void _load() {
+    final loading = _loadPhoto(SessionScope.of(context).api, widget.familyId, widget.photoId, full: widget.full);
+    _bytes = loading;
+    if (!widget.full) return;
+    loading.then(
+      (_) => _stopWaiting(),
+      onError: (Object error) {
+        if (error is PhotoPending && mounted) _wait();
+      },
     );
   }
+
+  void _wait() {
+    _ready ??= SessionScope.of(context).live.events
+        .where((e) => e.isResync || (e.topic == 'photo-view' && e.photo == widget.photoId))
+        .listen((_) => _again());
+    _retry?.cancel();
+    _retry = Timer(Duration(seconds: _retryAfter[_tries.clamp(0, _retryAfter.length - 1)]), _again);
+    _tries++;
+  }
+
+  void _again() {
+    _retry?.cancel();
+    if (mounted) setState(_load);
+  }
+
+  void _stopWaiting() {
+    _ready?.cancel();
+    _ready = null;
+    _retry?.cancel();
+  }
+
+  @override
+  void dispose() {
+    _stopWaiting();
+    super.dispose();
+  }
+
+  /// The thumbnail, mostly at hand already, until the large one is there.
+  Widget _thumbnailWaiting() => Stack(
+    fit: StackFit.expand,
+    children: [
+      PhotoImage(familyId: widget.familyId, photoId: widget.photoId, fit: widget.fit),
+      const Center(child: CircularProgressIndicator()),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: _bytes,
     builder: (context, snapshot) {
+      if (snapshot.error is PhotoPending) return _thumbnailWaiting();
       if (snapshot.hasError) return const Center(child: Icon(Icons.broken_image_outlined));
       final bytes = snapshot.data;
       if (bytes == null) {
         if (!widget.full) return ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
-        // The thumbnail, mostly at hand already, until the large one is there.
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            PhotoImage(familyId: widget.familyId, photoId: widget.photoId, fit: widget.fit),
-            const Center(child: CircularProgressIndicator()),
-          ],
-        );
+        return _thumbnailWaiting();
       }
       return Image.memory(
         bytes,
@@ -822,7 +859,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
   int _loadingAhead = 0;
 
   /// How far ahead and back photos are loaded, and how many at once.
-  static const _aheadRange = 20, _aheadAtOnce = 3;
+  static const _aheadRange = 5, _aheadAtOnce = 3;
 
   @override
   void initState() {
@@ -857,12 +894,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
     final photo = _ahead.removeAt(0);
     final neighbour = (_photos.indexOf(photo) - _index).abs() == 1;
     _loadingAhead++;
-    _loadPhoto(
-          SessionScope.of(context).api,
-          photo[_familyKey] as String,
-          photo['id'] as String,
-          side: _viewSide(context),
-        )
+    _loadPhoto(SessionScope.of(context).api, photo[_familyKey] as String, photo['id'] as String, full: true)
         .then((bytes) {
           if (neighbour && mounted) return precacheImage(MemoryImage(bytes), context);
         })

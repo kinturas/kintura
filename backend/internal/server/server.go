@@ -46,6 +46,10 @@ type Server struct {
 	liveHeartbeat time.Duration // shorter in tests
 
 	push Pusher // sends Aktuelles to phones; nil without Firebase
+
+	photoViews *photoViewQueue // photos someone waits to see, see photo_views.go
+	jobs       *jobs
+	background context.Context // of the work without a request, which jobs started by hand run in
 }
 
 // apiError is an error whose message is safe to show to the client. The optional
@@ -268,6 +272,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/families/{fid}/photos/images/{id}", s.member(s.getPhoto))
 	mux.Handle("GET /api/families/{fid}/photos/images/{id}/thumb", s.member(s.getPhotoThumb))
 	mux.Handle("GET /api/families/{fid}/photos/images/{id}/view", s.member(s.getPhotoView))
+	mux.Handle("GET /api/families/{fid}/photos/images/{id}/display", s.member(s.getPhotoDisplay))
 	mux.Handle("POST /api/families/{fid}/photos/images/{id}/link", s.member(s.photoLink))
 	mux.Handle("GET /api/families/{fid}/photos/images/{id}/info", s.member(s.photoInfo))
 	mux.Handle("PUT /api/families/{fid}/photos/images/{id}", s.member(s.updatePhoto))
@@ -387,6 +392,12 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/admin/log", s.dashboard(s.adminLog))
 	mux.Handle("GET /api/admin/pages", s.dashboard(s.adminPages))
 	mux.Handle("PUT /api/admin/pages/{slug}", s.dashboard(s.adminUpdatePage))
+	mux.Handle("GET /api/admin/jobs", s.dashboard(s.adminJobs))
+	mux.Handle("PUT /api/admin/jobs/{name}", s.dashboard(s.adminSetJob))
+	mux.Handle("POST /api/admin/jobs/{name}/run", s.dashboard(s.adminRunJob))
+	mux.Handle("POST /api/admin/jobs/{name}/stop", s.dashboard(s.adminStopJob))
+	mux.Handle("GET /api/admin/settings", s.dashboard(s.adminSettings))
+	mux.Handle("PUT /api/admin/settings/{key}", s.dashboard(s.adminSetSetting))
 
 	return s.cors(noStoreAPI(s.requireAppVersion(mux)))
 }

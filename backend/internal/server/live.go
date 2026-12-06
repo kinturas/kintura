@@ -28,6 +28,8 @@ const maxLivePerUser = 10
 type liveMessage struct {
 	Family string `json:"family"`
 	Topic  string `json:"topic"`
+	// Photo is, for the topic photo-view, the photo whose version for the screen is there.
+	Photo string `json:"photo,omitempty"`
 }
 
 type liveSub struct {
@@ -130,7 +132,21 @@ func liveTopic(path string) string {
 
 // publish tells everyone in the family who listens that the area changed.
 func (s *Server) publish(familyID, topic string) {
-	if topic == "" || !s.live.listening() {
+	if topic == "" {
+		return
+	}
+	s.tellFamily(liveMessage{Family: familyID, Topic: topic})
+}
+
+// publishPhotoView tells the circle that a photo can now be seen large; only its id goes
+// out, and who may see it is still up to the routes.
+func (s *Server) publishPhotoView(ref photoRef) {
+	s.tellFamily(liveMessage{Family: ref.familyID, Topic: "photo-view", Photo: ref.id})
+}
+
+func (s *Server) tellFamily(msg liveMessage) {
+	familyID := msg.Family
+	if !s.live.listening() {
 		return
 	}
 	rows, err := queryRows(context.Background(), s.db, `SELECT user_id FROM memberships WHERE family_id = ?`, familyID)
@@ -142,7 +158,7 @@ func (s *Server) publish(familyID, topic string) {
 	for _, row := range rows {
 		ids = append(ids, row["user_id"].(string))
 	}
-	s.live.send(ids, liveMessage{Family: familyID, Topic: topic})
+	s.live.send(ids, msg)
 }
 
 // statusWriter remembers the status a handler answered with.

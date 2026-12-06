@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kintura/circle_filter.dart';
+import 'package:kintura/live_updates.dart';
 import 'package:kintura/photo_cache.dart';
 import 'package:kintura/screens/event_edit_screen.dart' show PickedFile;
 import 'package:kintura/screens/chat_picker_screen.dart';
@@ -184,7 +185,7 @@ void main() {
     await disposeApp(tester);
   });
 
-  testWidgets('ein Foto kommt so groß wie der Bildschirm, die nächsten 20 im Voraus', (tester) async {
+  testWidgets('ein Foto kommt so groß wie der Bildschirm, die nächsten 5 im Voraus', (tester) async {
     final backend = FakeBackend()
       ..myPhotos = [
         for (var i = 0; i < 30; i++) _photo('q$i', '2024-07-${(30 - i).toString().padLeft(2, '0')}T10:00:00'),
@@ -194,11 +195,39 @@ void main() {
     await tester.pumpAndSettle();
     final views = {
       for (final read in backend.photoReads)
-        if (RegExp(r'^/images/(\w+)/view\?size=\d+$').firstMatch(read) case final m?) m.group(1),
+        if (RegExp(r'^/images/(\w+)/display$').firstMatch(read) case final m?) m.group(1),
     };
-    expect(views, {for (var i = 0; i <= 20; i++) 'q$i'});
+    expect(views, {for (var i = 0; i <= 5; i++) 'q$i'});
     // The photo itself only through the download.
     expect(backend.photoReads.where((read) => RegExp(r'^/images/\w+$').hasMatch(read)), isEmpty);
+    await disposeApp(tester);
+  });
+
+  testWidgets('ohne großes Bild das Vorschaubild, bis der Server meldet, dass es da ist', (tester) async {
+    final backend = FakeBackend()
+      ..myPhotos = [_photo('p1', '2024-07-20T10:00:00')]
+      ..pendingDisplays.add('p1');
+    final session = await pumpApp(tester, backend, MemoryTokens()..token = 't1');
+    await tester.tap(find.text('Fotos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('photo-p1')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+    final asked = backend.photoReads.where((read) => read == '/images/p1/display').length;
+    expect(asked, 1);
+
+    backend.pendingDisplays.clear();
+    // Another photo's news changes nothing.
+    session.live.emit(const LiveEvent('f1', 'photo-view', photo: 'p9'));
+    await tester.pump();
+    expect(backend.photoReads.where((read) => read == '/images/p1/display').length, asked);
+    session.live.emit(const LiveEvent('f1', 'photo-view', photo: 'p1'));
+    await tester.pump();
+    await tester.pump();
+    expect(backend.photoReads.where((read) => read == '/images/p1/display').length, asked + 1);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await disposeApp(tester);
   });
 

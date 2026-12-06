@@ -156,13 +156,31 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request, c reqCtx) e
 		return fail(http.StatusBadRequest, "Nur JPEG, PNG, GIF und WebP werden unterstützt.")
 	}
 	info := readExif(data)
-	thumb, width, height, err := photoThumbnail(data, info.orientation)
+	keepOriginal, err := s.boolSetting(ctx, settingKeepOriginal)
+	if err != nil {
+		return err
+	}
+	release, err := takeScaleSlot(ctx)
+	if err != nil {
+		return err
+	}
+	set, err := photoVersions(data, info.orientation, keepOriginal)
+	release()
 	if errors.Is(err, errPhotoTooLarge) {
 		return err
 	}
 	if err != nil {
 		return fail(http.StatusBadRequest, "Das Foto lässt sich nicht lesen.")
 	}
+	// Kept smaller: as a JPEG, also when it came in another format.
+	if set.original != nil {
+		data = set.original
+		if contentType != "image/jpeg" {
+			contentType = "image/jpeg"
+			name = strings.TrimSuffix(name, filepath.Ext(name)) + ".jpg"
+		}
+	}
+	width, height := set.width, set.height
 	created := now()
 	// The camera's clock has no zone; it stays as it showed, which is what one remembers.
 	takenAt := created
@@ -172,15 +190,18 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request, c reqCtx) e
 
 	id := newID()
 	key := fileKey(c.familyID, id)
-	if _, err := s.files.Put(ctx, key, bytes.NewReader(data), contentType); err != nil {
-		return err
-	}
 	stored := false
 	defer func() {
 		if !stored {
-			s.files.Delete(context.WithoutCancel(ctx), key)
+			s.deleteStored(context.WithoutCancel(ctx), key)
 		}
 	}()
+	if _, err := s.files.Put(ctx, key, bytes.NewReader(data), contentType); err != nil {
+		return err
+	}
+	if _, err := s.files.Put(ctx, photoViewKey(key), bytes.NewReader(set.view), "image/jpeg"); err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -192,8 +213,8 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request, c reqCtx) e
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO photos (file_id, family_id, user_id, taken_at, width, height, thumb, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, c.familyID, c.userID, takenAt, width, height, thumb, created); err != nil {
+		`INSERT INTO photos (file_id, family_id, user_id, taken_at, width, height, thumb, view_ready, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, c.familyID, c.userID, takenAt, width, height, set.thumb, viewReady, created); err != nil {
 		return err
 	}
 	if album != "" {
@@ -251,62 +272,67 @@ func (s *Server) getPhotoThumb(w http.ResponseWriter, r *http.Request, c reqCtx)
 // never change: a photo is not edited, only deleted.
 const photoCaching = "private, max-age=31536000, immutable"
 
-// photoViewKey is where the version of a photo for screens up to side pixels is kept,
-// next to the photo under key; see fileKey.
-func photoViewKey(key string, side int) string { return key + "-view-" + strconv.Itoa(side) }
+// getPhotoDisplay is the photo as large as a screen, the version made once (see
+// photo_views.go). Without it yet, the answer is 202 with nothing, and the photo goes to
+// the front of the queue: the app shows the thumbnail and hears when it is there.
+func (s *Server) getPhotoDisplay(w http.ResponseWriter, r *http.Request, c reqCtx) error {
+	return s.servePhotoView(w, r, c, func() error {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusAccepted)
+		return nil
+	})
+}
 
-// photoViewSlots limits how many photos are made smaller at once: each decoded photo
-// takes up to a few hundred MB, and a phone asks for a whole row of them ahead.
-var photoViewSlots = make(chan struct{}, 2)
-
-// getPhotoView is a photo as large as the screen it is shown on, whose long side in
-// pixels ?size= gives; made once per size (see photoViewSide) and then kept. Only the
-// download gives the photo itself.
+// getPhotoView is getPhotoDisplay for apps from before, which ask with ?size= for their
+// screen and keep what comes: without the version yet they get an error, which they
+// do not keep, and the photo once they ask again.
 func (s *Server) getPhotoView(w http.ResponseWriter, r *http.Request, c reqCtx) error {
+	return s.servePhotoView(w, r, c, func() error {
+		w.Header().Set("Retry-After", "5")
+		// Written here, as it is no fault for the error log.
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Das Foto wird gerade vorbereitet. Bitte gleich noch einmal öffnen."})
+		return nil
+	})
+}
+
+func (s *Server) servePhotoView(w http.ResponseWriter, r *http.Request, c reqCtx, pending func() error) error {
 	ctx, id := r.Context(), r.PathValue("id")
 	if err := s.photoAccess(ctx, c, id); err != nil {
 		return err
 	}
-	screen, _ := strconv.Atoi(r.URL.Query().Get("size"))
-	key := fileKey(c.familyID, id)
-	viewKey := photoViewKey(key, photoViewSide(screen))
-	w.Header().Set("Content-Type", "image/jpeg")
+	var state int
+	var thumb []byte
+	if err := s.db.QueryRowContext(ctx, `SELECT view_ready, thumb FROM photos WHERE file_id = ?`, id).Scan(&state, &thumb); err != nil {
+		return err
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", photoCaching)
-	if f, size, err := s.files.Get(ctx, viewKey); err == nil {
-		defer f.Close()
-		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-		_, err = io.Copy(w, f)
-		return err
-	} else if !errors.Is(err, storage.ErrNotFound) {
-		return err
-	}
-	select {
-	case photoViewSlots <- struct{}{}:
-		defer func() { <-photoViewSlots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	f, _, err := s.files.Get(ctx, key)
-	if err != nil {
-		return err
-	}
-	data, err := io.ReadAll(f)
-	f.Close()
-	if err != nil {
-		return err
-	}
-	view, err := photoView(data, readExif(data).orientation, photoViewSide(screen))
-	if err != nil {
+	switch state {
+	case viewReady:
+		f, size, err := s.files.Get(ctx, photoViewKey(fileKey(c.familyID, id)))
+		if err == nil {
+			defer f.Close()
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("Cache-Control", photoCaching)
+			w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+			_, err = io.Copy(w, f)
+			return err
+		}
+		if !errors.Is(err, storage.ErrNotFound) {
+			return err
+		}
+		// Lost from the storage: made again.
+		if _, err := s.db.ExecContext(ctx, `UPDATE photos SET view_ready = ? WHERE file_id = ?`, viewMissing, id); err != nil {
+			return err
+		}
+	case viewFailed:
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", photoCaching)
+		_, err := w.Write(thumb)
 		return err
 	}
-	// Without a copy kept it is made again next time, which is slower but no harm.
-	if _, err := s.files.Put(context.WithoutCancel(ctx), viewKey, bytes.NewReader(view), "image/jpeg"); err != nil {
-		s.logError(r, http.StatusInternalServerError, "Foto verkleinert ablegen: "+err.Error())
-	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(view)))
-	_, err = w.Write(view)
-	return err
+	s.photoViews.request(photoRef{familyID: c.familyID, id: id})
+	w.Header().Set("Cache-Control", "no-store")
+	return pending()
 }
 
 func (s *Server) getPhoto(w http.ResponseWriter, r *http.Request, c reqCtx) error {

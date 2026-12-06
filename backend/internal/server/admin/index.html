@@ -52,6 +52,8 @@
       <button type="button" data-view="families" aria-current="page">Kreise</button>
       <button type="button" data-view="users">Mitglieder</button>
       <button type="button" data-view="pages">Seiten</button>
+      <button type="button" data-view="jobs">Jobs</button>
+      <button type="button" data-view="settings">Einstellungen</button>
       <button type="button" data-view="log">Log</button>
     </nav>
     <span id="who"></span>
@@ -62,6 +64,15 @@
     <section id="families" hidden></section>
     <section id="users" hidden></section>
     <section id="pages" hidden></section>
+    <section id="settings" hidden></section>
+    <section id="jobs" hidden>
+      <div class="title-row">
+        <h2>Jobs</h2>
+        <button type="button" id="jobs-refresh" class="plain">Aktualisieren</button>
+      </div>
+      <p class="muted">Hintergrund-Jobs laufen ohne Anfrage. Eingeschaltet laufen sie beim Start des Backends und danach regelmäßig; „Jetzt starten“ geht auch, wenn ein Job ausgeschaltet ist.</p>
+      <div id="jobs-list"></div>
+    </section>
     <section id="log" hidden>
       <div class="title-row">
         <h2>Log</h2>

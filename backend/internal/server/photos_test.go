@@ -9,9 +9,12 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/kinturas/kintura/backend/internal/storage"
 )
@@ -87,15 +90,51 @@ func TestPhotoThumbnailIsUpright(t *testing.T) {
 	}
 }
 
-func TestPhotoViewSide(t *testing.T) {
-	for screen, want := range map[int]int{0: 1280, 800: 1280, 1280: 1280, 1281: 1920, 2400: 2560, 9000: 3840} {
-		if got := photoViewSide(screen); got != want {
-			t.Errorf("%d: %d, want %d", screen, got, want)
-		}
+// getImage asks for a photo's picture with a token.
+func (e *testEnv) getImage(token, path string) (int, []byte, http.Header) {
+	e.t.Helper()
+	req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, body, res.Header
+}
+
+func (e *testEnv) stored(key string) bool {
+	e.t.Helper()
+	f, _, err := e.server.files.Get(context.Background(), key)
+	if errors.Is(err, storage.ErrNotFound) {
+		return false
+	}
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	f.Close()
+	return true
+}
+
+// forgetView makes a photo as from before there were versions made on upload, with one
+// of the versions made on request then.
+func (e *testEnv) forgetView(id string) {
+	e.t.Helper()
+	key := e.files.keyOf(id)
+	ctx := context.Background()
+	if err := e.server.files.Delete(ctx, photoViewKey(key)); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.server.files.Put(ctx, key+"-view-1280", bytes.NewReader([]byte("alt")), "image/jpeg"); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.server.db.ExecContext(ctx, `UPDATE photos SET view_ready = 0 WHERE file_id = ?`, id); err != nil {
+		e.t.Fatal(err)
 	}
 }
 
-func TestPhotoViewForTheScreen(t *testing.T) {
+func TestPhotoViewIsMadeOnUpload(t *testing.T) {
 	e := newEnv(t)
 	a := e.register("a@example.de", "A", "F")
 	fid := e.firstFamily(a)
@@ -104,41 +143,180 @@ func TestPhotoViewForTheScreen(t *testing.T) {
 	_, out := e.uploadTo(a, base+"/mine", "weit.jpg", photoJPEG(t, 3000, 1000, "2024:07:14 18:30:05", 6))
 	id := out["id"].(string)
 
-	get := func(token, path string) (int, []byte, http.Header) {
-		t.Helper()
-		req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
-		req.Header.Set("Authorization", "Bearer "+token)
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		body, _ := io.ReadAll(res.Body)
-		return res.StatusCode, body, res.Header
-	}
-	if status, _, _ := get(b, base+"/images/"+id+"/view?size=1000"); status != 404 {
+	if status, _, _ := e.getImage(b, base+"/images/"+id+"/display"); status != 404 {
 		t.Fatalf("b: %d", status)
 	}
-	// Made once for screens up to 1280 pixels, upright and not larger, then kept.
-	for range 2 {
-		status, body, header := get(a, base+"/images/"+id+"/view?size=1000")
+	// Upright and its long side 1600, for every screen; the old route ignores the size.
+	for _, path := range []string{"/display", "/view?size=1000", "/view?size=4000"} {
+		status, body, header := e.getImage(a, base+"/images/"+id+path)
 		if status != 200 || header.Get("Cache-Control") != photoCaching {
-			t.Fatalf("view: %d %v", status, header)
+			t.Fatalf("%s: %d %v", path, status, header)
 		}
 		config, _, err := image.DecodeConfig(bytes.NewReader(body))
-		if err != nil || config.Width != 426 || config.Height != 1280 {
-			t.Fatalf("view %v %v", config, err)
+		if err != nil || config.Width != 533 || config.Height != 1600 {
+			t.Fatalf("%s: %v %v", path, config, err)
 		}
 	}
-	viewKey := photoViewKey(e.files.keyOf(id), 1280)
-	if f, _, err := e.server.files.Get(context.Background(), viewKey); err != nil {
-		t.Fatalf("not kept: %v", err)
-	} else {
-		f.Close()
+	viewKey := photoViewKey(e.files.keyOf(id))
+	if !e.stored(viewKey) {
+		t.Fatal("not kept")
 	}
 	e.expect(204, "DELETE", base+"/mine/"+id, a, nil)
-	if _, _, err := e.server.files.Get(context.Background(), viewKey); !errors.Is(err, storage.ErrNotFound) {
-		t.Fatalf("view left behind: %v", err)
+	if e.stored(viewKey) {
+		t.Fatal("view left behind")
+	}
+}
+
+func TestPhotoViewOfOldPhotoIsQueued(t *testing.T) {
+	e := newEnv(t)
+	a := e.register("a@example.de", "A", "F")
+	fid := e.firstFamily(a)
+	base := "/api/families/" + fid + "/photos"
+	_, out := e.uploadTo(a, base+"/mine", "alt.jpg", photoJPEG(t, 2000, 1000, "", 0))
+	id := out["id"].(string)
+	e.forgetView(id)
+	var userID string
+	if err := e.server.db.QueryRow(`SELECT id FROM users WHERE email = 'a@example.de'`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	sub := e.server.live.subscribe(userID)
+	defer e.server.live.unsubscribe(sub)
+
+	// Never made on request: the app hears to wait, an app from before gets an error it
+	// does not keep.
+	status, body, header := e.getImage(a, base+"/images/"+id+"/display")
+	if status != 202 || len(body) != 0 || header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("display: %d %q %v", status, body, header)
+	}
+	status, body, _ = e.getImage(a, base+"/images/"+id+"/view?size=1280")
+	if status != 503 || !strings.Contains(string(body), "vorbereitet") {
+		t.Fatalf("view: %d %s", status, body)
+	}
+	if ref, ok := e.server.photoViews.next(); !ok || ref.id != id || ref.familyID != fid {
+		t.Fatalf("queue: %v %v", ref, ok)
+	}
+	e.server.photoViews.release(id)
+	e.server.photoViews.request(photoRef{familyID: fid, id: id})
+	e.server.makeRequestedViews(t.Context())
+
+	select {
+	case msg := <-sub.ch:
+		if msg != (liveMessage{Family: fid, Topic: "photo-view", Photo: id}) {
+			t.Fatalf("live: %+v", msg)
+		}
+	default:
+		t.Fatal("nobody told")
+	}
+	status, body, _ = e.getImage(a, base+"/images/"+id+"/display")
+	if config, _, err := image.DecodeConfig(bytes.NewReader(body)); status != 200 || err != nil || config.Width != 1600 || config.Height != 800 {
+		t.Fatalf("display: %d %v %v", status, config, err)
+	}
+	if e.stored(e.files.keyOf(id) + "-view-1280") {
+		t.Fatal("old version left behind")
+	}
+}
+
+func TestPhotoViewJob(t *testing.T) {
+	e := newEnv(t)
+	photoViewJobPause = 0
+	a := e.register("a@example.de", "A", "F")
+	fid := e.firstFamily(a)
+	base := "/api/families/" + fid + "/photos"
+	var ids []string
+	for range 3 {
+		_, out := e.uploadTo(a, base+"/mine", "x.jpg", photoJPEG(t, 1000, 2000, "", 0))
+		ids = append(ids, out["id"].(string))
+	}
+	for _, id := range ids {
+		e.forgetView(id)
+	}
+	// The last one was lost to something unreadable.
+	broken := ids[2]
+	if err := e.server.files.Delete(context.Background(), e.files.keyOf(broken)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.server.files.Put(context.Background(), e.files.keyOf(broken), bytes.NewReader([]byte("kaputt")), "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	progress := &jobProgress{}
+	err := e.server.makeMissingPhotoViews(t.Context(), progress)
+	if err == nil || !strings.Contains(err.Error(), "1 Fotos") {
+		t.Fatalf("err %v", err)
+	}
+	if progress.done != 3 || progress.total != 3 {
+		t.Fatalf("progress %d/%d", progress.done, progress.total)
+	}
+	for _, id := range ids {
+		var state int
+		if err := e.server.db.QueryRow(`SELECT view_ready FROM photos WHERE file_id = ?`, id).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		want := viewReady
+		if id == broken {
+			want = viewFailed
+		}
+		if state != want {
+			t.Fatalf("%s: %d, want %d", id, state, want)
+		}
+	}
+	// The thumbnail stands in for one that cannot be made.
+	status, body, _ := e.getImage(a, base+"/images/"+broken+"/display")
+	if config, _, err := image.DecodeConfig(bytes.NewReader(body)); status != 200 || err != nil || config.Width != 400 {
+		t.Fatalf("broken: %d %v %v", status, config, err)
+	}
+	// Nothing left to do.
+	progress = &jobProgress{}
+	if err := e.server.makeMissingPhotoViews(t.Context(), progress); err != nil || progress.total != 0 {
+		t.Fatalf("again: %v %d", err, progress.total)
+	}
+}
+
+func TestAdminJobs(t *testing.T) {
+	e := newEnv(t)
+	photoViewJobPause = 0
+	token := e.activatedAdmin()
+	other := e.register("b@example.de", "B", "B")
+	e.expect(403, "GET", "/api/admin/jobs", other, nil)
+	e.expect(403, "POST", "/api/admin/jobs/photo-views/run", other, nil)
+
+	job := func() obj {
+		var list []obj
+		if err := e.getJSON("/api/admin/jobs", token, &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != 1 || list[0]["name"] != "photo-views" {
+			t.Fatalf("jobs %v", list)
+		}
+		return list[0]
+	}
+	if j := job(); j["enabled"] != true || j["running"] != false {
+		t.Fatalf("job %v", j)
+	}
+	e.expect(404, "PUT", "/api/admin/jobs/gibtsnicht", token, obj{"enabled": true})
+	e.expect(400, "PUT", "/api/admin/jobs/photo-views", token, obj{})
+	if j := e.expect(200, "PUT", "/api/admin/jobs/photo-views", token, obj{"enabled": false}); j["enabled"] != false {
+		t.Fatalf("off %v", j)
+	}
+	var enabled bool
+	if err := e.server.db.QueryRow(`SELECT enabled = 1 FROM jobs WHERE name = 'photo-views'`).Scan(&enabled); err != nil || enabled {
+		t.Fatalf("kept %v %v", enabled, err)
+	}
+	// Started by hand also when off.
+	e.expect(200, "POST", "/api/admin/jobs/photo-views/run", token, nil)
+	deadline := time.Now().Add(10 * time.Second)
+	for job()["running"] == true {
+		if time.Now().After(deadline) {
+			t.Fatal("still running")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if j := job(); j["finished_at"] == "" || j["error"] != "" {
+		t.Fatalf("run %v", j)
+	}
+	// A new server remembers it is off.
+	all, err := e.server.loadJobs(t.Context())
+	if err != nil || all.byName["photo-views"].enabled {
+		t.Fatalf("reloaded %v", err)
 	}
 }
 
@@ -528,4 +706,74 @@ func TestSendPhotoToChat(t *testing.T) {
 	e.expect(201, "POST", base+"/chats/"+direct+"/photos", anna, obj{"photo_id": other, "family_id": second})
 	// Ben is not in that circle.
 	e.expect(404, "POST", base+"/chats/"+direct+"/photos", ben, obj{"photo_id": other, "family_id": second})
+}
+
+func TestPhotoOriginalIsKeptSmaller(t *testing.T) {
+	e := newEnv(t)
+	token := e.activatedAdmin()
+	fid := e.firstFamily(token)
+	base := "/api/families/" + fid + "/photos"
+	upload := func(name string, data []byte) (string, obj) {
+		t.Helper()
+		_, out := e.uploadTo(token, base+"/mine", name, data)
+		return out["id"].(string), out
+	}
+	// On by default; here switched off.
+	var settings []obj
+	if err := e.getJSON("/api/admin/settings", token, &settings); err != nil || len(settings) != 1 || settings[0]["value"] != true {
+		t.Fatalf("settings %v %v", settings, err)
+	}
+	e.expect(204, "PUT", "/api/admin/settings/"+settingKeepOriginal, token, obj{"value": false})
+
+	// Too large: kept with 3840 pixels at the long side, as stored and with its EXIF,
+	// which says how to turn it and when it was taken.
+	large := photoJPEG(t, 5000, 1000, "2024:07:14 18:30:05", 6)
+	id, out := upload("gross.jpg", large)
+	if out["width"] != 768.0 || out["height"] != 3840.0 {
+		t.Fatalf("size %v x %v", out["width"], out["height"])
+	}
+	status, body, _ := e.getImage(token, base+"/images/"+id)
+	config, _, err := image.DecodeConfig(bytes.NewReader(body))
+	if status != 200 || err != nil || config.Width != 3840 || config.Height != 768 {
+		t.Fatalf("download: %d %v %v", status, config, err)
+	}
+	if info := readExif(body); info.orientation != 6 || info.takenAt.Format("2006-01-02T15:04:05") != "2024-07-14T18:30:05" {
+		t.Fatalf("exif %+v", info)
+	}
+	var size int
+	if err := e.server.db.QueryRow(`SELECT size FROM files WHERE id = ?`, id).Scan(&size); err != nil || size != len(body) {
+		t.Fatalf("size %d, want %d (%v)", size, len(body), err)
+	}
+
+	// Small enough: as it came.
+	small := photoJPEG(t, 2000, 1000, "", 0)
+	id, _ = upload("klein.jpg", small)
+	if _, body, _ := e.getImage(token, base+"/images/"+id); !bytes.Equal(body, small) {
+		t.Fatal("small one changed")
+	}
+
+	// Other formats become a JPEG when made smaller.
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 4000, 100))); err != nil {
+		t.Fatal(err)
+	}
+	id, _ = upload("breit.png", pngData.Bytes())
+	var name, mime string
+	if err := e.server.db.QueryRow(`SELECT name, mime FROM files WHERE id = ?`, id).Scan(&name, &mime); err != nil || name != "breit.jpg" || mime != "image/jpeg" {
+		t.Fatalf("png: %q %q %v", name, mime, err)
+	}
+
+	// With the setting on, the original stays.
+	other := e.register("b@example.de", "B", "B")
+	e.expect(403, "PUT", "/api/admin/settings/"+settingKeepOriginal, other, obj{"value": true})
+	e.expect(404, "PUT", "/api/admin/settings/gibtsnicht", token, obj{"value": true})
+	e.expect(400, "PUT", "/api/admin/settings/"+settingKeepOriginal, token, obj{})
+	e.expect(204, "PUT", "/api/admin/settings/"+settingKeepOriginal, token, obj{"value": true})
+	if err := e.getJSON("/api/admin/settings", token, &settings); err != nil || settings[0]["value"] != true || settings[0]["section"] != "Fotos" {
+		t.Fatalf("settings %v %v", settings, err)
+	}
+	id, out = upload("gross.jpg", large)
+	if _, body, _ := e.getImage(token, base+"/images/"+id); !bytes.Equal(body, large) || out["width"] != 1000.0 {
+		t.Fatalf("original changed, %v", out)
+	}
 }

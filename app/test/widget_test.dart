@@ -170,6 +170,9 @@ class FakeBackend {
 
   /// Every photo loaded, as its path with the query.
   final photoReads = <String>[];
+
+  /// Photos whose large version the server has yet to make: it answers 202 with nothing.
+  final pendingDisplays = <String>{};
   int _photoCount = 0;
 
   /// A 1×1 PNG, for every photo.
@@ -211,6 +214,7 @@ class FakeBackend {
         }, 200);
       case ('GET', ['', 'images', _, ...]):
         photoReads.add(request.url.query.isEmpty ? path : '$path?${request.url.query}');
+        if (path.endsWith('/display') && pendingDisplays.contains(path.split('/')[2])) return http.Response('', 202);
         return http.Response.bytes(_png, 200, headers: {'content-type': 'image/png'});
       case ('GET', ['', 'albums']):
         return _json(albums, 200);

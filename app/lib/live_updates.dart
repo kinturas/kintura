@@ -10,12 +10,15 @@ import 'session.dart';
 /// `calendar` or `family`. [resync] stands for "maybe anything", after the app
 /// was away or the connection broke.
 class LiveEvent {
-  const LiveEvent(this.family, this.topic);
+  const LiveEvent(this.family, this.topic, {this.photo = ''});
 
   static const resync = LiveEvent('', 'resync');
 
   final String family;
   final String topic;
+
+  /// For the topic `photo-view`: the photo that can now be loaded as large as the screen.
+  final String photo;
 
   bool get isResync => topic == 'resync';
 }
@@ -173,7 +176,13 @@ class LiveConnection {
         if (!line.startsWith('data:')) continue;
         try {
           final data = jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
-          _live.emit(LiveEvent(data['family'] as String? ?? '', data['topic'] as String? ?? ''));
+          _live.emit(
+            LiveEvent(
+              data['family'] as String? ?? '',
+              data['topic'] as String? ?? '',
+              photo: data['photo'] as String? ?? '',
+            ),
+          );
         } on FormatException {
           // Not ours to understand; the next one may be.
         }

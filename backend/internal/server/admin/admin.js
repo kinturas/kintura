@@ -310,7 +310,113 @@ async function loadPages() {
   );
 }
 
-const VIEWS = { families: loadFamilies, users: loadUsers, pages: loadPages, log: () => loadLog(false) };
+// Jobs: switched on, off, started and stopped; while one runs the view refreshes itself.
+
+const JOBS_REFRESH_MS = 2000;
+let jobsTimer = null;
+
+function stopJobsRefresh() {
+  clearTimeout(jobsTimer);
+  jobsTimer = null;
+}
+
+function jobStatus(job) {
+  if (job.running) {
+    return 'Läuft seit ' + formatDate(job.started_at) + (job.total ? ' · ' + job.done + ' von ' + job.total : '');
+  }
+  if (!job.finished_at) return 'Seit dem Start des Backends noch nicht gelaufen.';
+  const result = job.error ? ' · ' + job.error : ' · erfolgreich' + (job.total ? ', ' + plural(job.done, 'Eintrag', 'Einträge') : '');
+  return 'Zuletzt fertig am ' + formatDate(job.finished_at) + result;
+}
+
+function jobCard(job) {
+  const card = el('article', undefined, 'card');
+  const head = el('div', undefined, 'job-head');
+  const title = el('h3', job.title);
+  title.append(el('span', job.enabled ? 'An' : 'Aus', job.enabled ? 'badge' : 'badge off'));
+  if (job.running) title.append(el('span', 'Läuft', 'badge'));
+  const actions = el('div', undefined, 'job-actions');
+  const action = (label, method, path, body) => {
+    const button = el('button', label, 'plain');
+    button.type = 'button';
+    button.addEventListener('click', () => run(async () => {
+      button.disabled = true;
+      await api(method, '/api/admin/jobs/' + encodeURIComponent(job.name) + path, body);
+      await loadJobs();
+    }));
+    return button;
+  };
+  actions.append(job.enabled
+    ? action('Ausschalten', 'PUT', '', { enabled: false })
+    : action('Einschalten', 'PUT', '', { enabled: true }));
+  actions.append(job.running ? action('Abbrechen', 'POST', '/stop') : action('Jetzt starten', 'POST', '/run'));
+  head.append(title, actions);
+  card.append(head, el('p', job.description));
+  card.append(el('p', 'Eingeschaltet alle ' + plural(job.every_minutes, 'Minute', 'Minuten') + '.', 'muted'));
+  const status = el('p', jobStatus(job), job.error && !job.running ? 'job-status error' : 'job-status');
+  card.append(status);
+  if (job.running && job.total) {
+    const bar = el('progress');
+    bar.max = job.total;
+    bar.value = job.done;
+    card.append(bar);
+  }
+  return card;
+}
+
+async function loadJobs() {
+  stopJobsRefresh();
+  const jobs = await api('GET', '/api/admin/jobs');
+  $('jobs-list').replaceChildren(...jobs.map(jobCard));
+  if (jobs.some((job) => job.running) && !$('jobs').hidden) {
+    jobsTimer = setTimeout(() => run(loadJobs), JOBS_REFRESH_MS);
+  }
+}
+
+// Settings: switches of the backend by section, saved as soon as they change.
+
+async function loadSettings() {
+  const settings = await api('GET', '/api/admin/settings');
+  const section = $('settings');
+  section.replaceChildren(el('h2', 'Einstellungen'));
+  const cards = new Map();
+  for (const setting of settings) {
+    if (!cards.has(setting.section)) {
+      const card = el('article', undefined, 'card');
+      card.append(el('h3', setting.section));
+      cards.set(setting.section, card);
+      section.append(card);
+    }
+    const id = 'setting-' + setting.key.replace(/\W/g, '-');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.id = id;
+    box.checked = setting.value;
+    const label = el('label', setting.title);
+    label.htmlFor = id;
+    const status = el('span', '', 'muted');
+    const text = el('div');
+    text.append(label, el('p', setting.description, 'muted'), status);
+    const line = el('div', undefined, 'setting');
+    line.append(box, text);
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      try {
+        await api('PUT', '/api/admin/settings/' + encodeURIComponent(setting.key), { value: box.checked });
+        status.textContent = 'Gespeichert';
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) return start();
+        box.checked = !box.checked;
+        status.textContent = err.message;
+      } finally {
+        box.disabled = false;
+      }
+    });
+    cards.get(setting.section).append(line);
+  }
+}
+
+const VIEWS = { families: loadFamilies, users: loadUsers, pages: loadPages, jobs: loadJobs, settings: loadSettings, log: () => loadLog(false) };
 
 async function run(action) {
   setError('board-error');
@@ -323,6 +429,7 @@ async function run(action) {
 }
 
 function openView(view) {
+  stopJobsRefresh();
   for (const id of Object.keys(VIEWS)) $(id).hidden = id !== view;
   document.querySelectorAll('nav button').forEach((button) => {
     if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
@@ -334,6 +441,7 @@ function openView(view) {
 document.querySelectorAll('nav button').forEach((button) => {
   button.addEventListener('click', () => openView(button.dataset.view));
 });
+$('jobs-refresh').addEventListener('click', () => run(loadJobs));
 $('log-refresh').addEventListener('click', () => run(() => loadLog(false)));
 $('log-more').addEventListener('click', () => run(() => loadLog(true)));
 
