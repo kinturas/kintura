@@ -240,7 +240,7 @@ func TestPhotoViewJob(t *testing.T) {
 	}
 	progress := &jobProgress{}
 	err := e.server.makeMissingPhotoViews(t.Context(), progress)
-	if err == nil || !strings.Contains(err.Error(), "1 Fotos") {
+	if err == nil || !strings.Contains(err.Error(), "1 Bilder") {
 		t.Fatalf("err %v", err)
 	}
 	if progress.done != 3 || progress.total != 3 {
@@ -776,4 +776,121 @@ func TestPhotoOriginalIsKeptSmaller(t *testing.T) {
 	if _, body, _ := e.getImage(token, base+"/images/"+id); !bytes.Equal(body, large) || out["width"] != 1000.0 {
 		t.Fatalf("original changed, %v", out)
 	}
+}
+
+func TestChatPictureVersions(t *testing.T) {
+	e := newEnv(t)
+	photoViewJobPause = 0
+	anna := e.register("a@example.de", "Anna", "F")
+	fid := e.firstFamily(anna)
+	ben, benID := e.addMember(fid, anna, "b@example.de")
+	base := "/api/families/" + fid
+	chat := e.expect(201, "POST", base+"/chats", anna, obj{"kind": "direct", "user_id": benID})["id"].(string)
+	attachments := base + "/chats/" + chat + "/attachments/"
+	size := func(token, path string) (int, int) {
+		t.Helper()
+		status, body, _ := e.getImage(token, path)
+		config, _, err := image.DecodeConfig(bytes.NewReader(body))
+		if status != 200 || err != nil {
+			t.Fatalf("%s: %d %v", path, status, err)
+		}
+		return config.Width, config.Height
+	}
+
+	// Made on upload: small for the message, as large as a screen, and the picture
+	// itself for downloading.
+	picture := photoJPEG(t, 3000, 1000, "", 0)
+	_, out := e.uploadTo(anna, base+"/chats/"+chat+"/attachments", "strand.jpg", picture)
+	id := out["file_id"].(string)
+	if w, h := size(ben, attachments+id+"/thumb"); w != 1200 || h != 400 {
+		t.Fatalf("thumb %dx%d", w, h)
+	}
+	if w, h := size(ben, attachments+id+"/display"); w != 1600 || h != 533 {
+		t.Fatalf("display %dx%d", w, h)
+	}
+	if _, body, _ := e.getImage(ben, attachments+id); !bytes.Equal(body, picture) {
+		t.Fatal("original changed")
+	}
+	cleo, _ := e.addMember(fid, anna, "c@example.de")
+	if status, _, _ := e.getImage(cleo, attachments+id+"/thumb"); status != 404 {
+		t.Fatalf("cleo: %d", status)
+	}
+
+	// From before: the job makes them, or the queue once someone asks.
+	key := e.files.keyOf(id)
+	forget := func() {
+		t.Helper()
+		for _, k := range []string{photoThumbKey(key), photoViewKey(key)} {
+			if err := e.server.files.Delete(context.Background(), k); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := e.server.db.Exec(`UPDATE files SET view_ready = 0 WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	forget()
+	if err := e.server.makeMissingPhotoViews(t.Context(), &jobProgress{}); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := size(ben, attachments+id+"/thumb"); w != 1200 {
+		t.Fatalf("thumb %d", w)
+	}
+	forget()
+	if status, body, _ := e.getImage(ben, attachments+id+"/display"); status != 202 || len(body) != 0 {
+		t.Fatalf("pending: %d", status)
+	}
+	e.server.makeRequestedViews(t.Context())
+	if w, _ := size(ben, attachments+id+"/display"); w != 1600 {
+		t.Fatalf("display %d", w)
+	}
+
+	// A photo of Fotos sent into the chat brings its versions along.
+	_, out = e.uploadTo(anna, base+"/photos/mine", "berg.jpg", photoJPEG(t, 1000, 2000, "", 0))
+	sent := e.expect(201, "POST", base+"/chats/"+chat+"/photos", anna, obj{"photo_id": out["id"]})["file_id"].(string)
+	if w, h := size(ben, attachments+sent+"/thumb"); w != 400 || h != 800 {
+		t.Fatalf("sent thumb %dx%d", w, h)
+	}
+	if w, h := size(ben, attachments+sent+"/display"); w != 800 || h != 1600 {
+		t.Fatalf("sent display %dx%d", w, h)
+	}
+
+	// What cannot be read is shown as it is.
+	_, out = e.uploadTo(anna, base+"/chats/"+chat+"/attachments", "kaputt.png", pngHeader)
+	broken := out["file_id"].(string)
+	if status, body, _ := e.getImage(ben, attachments+broken+"/thumb"); status != 200 || !bytes.Equal(body, pngHeader) {
+		t.Fatalf("broken: %d %q", status, body)
+	}
+	// Documents have no versions.
+	_, out = e.uploadTo(anna, base+"/chats/"+chat+"/attachments", "liste.txt", []byte("Liste"))
+	if status, _, _ := e.getImage(ben, attachments+out["file_id"].(string)+"/thumb"); status != 404 {
+		t.Fatalf("document: %d", status)
+	}
+
+	// Taken back, the versions go too.
+	e.expect(204, "DELETE", base+"/chats/"+chat+"/messages/"+out["id"].(string), anna, nil)
+	var message string
+	if err := e.server.db.QueryRow(`SELECT chat_message_id FROM files WHERE id = ?`, id).Scan(&message); err != nil {
+		t.Fatal(err)
+	}
+	e.expect(204, "DELETE", base+"/chats/"+chat+"/messages/"+message, anna, nil)
+	if e.stored(photoThumbKey(key)) || e.stored(photoViewKey(key)) {
+		t.Fatal("versions left behind")
+	}
+}
+
+func TestAlbumForTheCreatorOnly(t *testing.T) {
+	e := newEnv(t)
+	a := e.register("a@example.de", "A", "F")
+	fid := e.firstFamily(a)
+	b, _ := e.addMember(fid, a, "b@example.de")
+	base := "/api/families/" + fid + "/photos/albums"
+	id := e.expect(201, "POST", base, a, obj{"name": "Privat", "assignees_all": false, "assignee_ids": []string{}})["id"].(string)
+	if mine := e.photoList(a, base); len(mine) != 1 || mine[0]["id"] != id || mine[0]["can_write"] != true {
+		t.Fatalf("a: %v", mine)
+	}
+	if theirs := e.photoList(b, base); len(theirs) != 0 {
+		t.Fatalf("b: %v", theirs)
+	}
+	e.expect(404, "GET", base+"/"+id+"/photos", b, nil)
 }

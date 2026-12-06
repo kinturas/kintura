@@ -336,6 +336,34 @@ void main() {
     await disposeApp(tester);
   });
 
+  testWidgets('ein Album nur für mich: unter Betrifft nur mich wählen', (tester) async {
+    final backend = FakeBackend();
+    await _openPhotos(tester, backend);
+    await _openAlbums(tester);
+    await tester.tap(find.byKey(const Key('photos-new-album')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('album-form-name')), 'Privat');
+    await tester.tap(find.byKey(const ValueKey('album-form-member-u1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nur für dich: andere sehen das Album nicht.'), findsOneWidget);
+    // Always in: tapped again, it stays.
+    await tester.tap(find.byKey(const ValueKey('album-form-member-u1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nur für dich: andere sehen das Album nicht.'), findsOneWidget);
+    // With someone else, it is no longer one's own only.
+    await tester.tap(find.byKey(const ValueKey('album-form-member-u3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Wer das Album anlegt, gehört immer dazu.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('album-form-member-u3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('album-form-save')));
+    await tester.pumpAndSettle();
+    final body = backend.photoWrites['POST /albums'] as Map;
+    expect(body['assignees_all'], false);
+    expect(body['assignee_ids'], <String>[]);
+    await disposeApp(tester);
+  });
+
   testWidgets('im Album mit + aus meinen Fotos wählen oder hochladen', (tester) async {
     final backend = FakeBackend()
       ..myPhotos = [_photo('p2', '2024-07-21T10:00:00'), _photo('p1', '2024-07-20T10:00:00')]

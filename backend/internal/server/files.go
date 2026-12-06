@@ -125,7 +125,7 @@ func (s *Server) receiveUpload(w http.ResponseWriter, r *http.Request, c reqCtx,
 		id: id, name: name, mime: contentType, kind: kind, size: size,
 		discard: func() {
 			if !kept {
-				s.files.Delete(context.WithoutCancel(ctx), key)
+				s.deleteStored(context.WithoutCancel(ctx), key)
 			}
 		},
 		keep: func() { kept = true },

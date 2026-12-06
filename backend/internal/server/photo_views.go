@@ -30,6 +30,10 @@ const (
 // photo under key; see fileKey.
 func photoViewKey(key string) string { return key + "-view-" + strconv.Itoa(photoViewSide) }
 
+// photoThumbKey is where the thumbnail of a picture in a chat is kept; that of a photo of
+// Fotos is in the table photos.
+func photoThumbKey(key string) string { return key + "-thumb-" + strconv.Itoa(photoThumbSide) }
+
 // oldPhotoViewSides are the sizes made for screens before, on request, which go when
 // the photo goes or gets its one version.
 var oldPhotoViewSides = []int{1280, 1920, 2560, 3840}
@@ -50,7 +54,11 @@ func takeScaleSlot(ctx context.Context) (release func(), err error) {
 // photoViewJobPause is the rest between two photos of the job.
 var photoViewJobPause = 200 * time.Millisecond
 
-type photoRef struct{ familyID, id string }
+// photoRef is a photo of Fotos or, with chat, a picture in a chat.
+type photoRef struct {
+	familyID, id string
+	chat         bool
+}
 
 // maxUrgentViews bounds the queue: the app asks for a photo and up to 20 around it.
 const maxUrgentViews = 60
@@ -147,11 +155,42 @@ func (s *Server) makeRequestedViews(ctx context.Context) {
 	}
 }
 
-// makePhotoView makes the version of a photo for the screen and tells the circle; a
-// photo that cannot be read is marked so, and the thumbnail stands in for it.
-func (s *Server) makePhotoView(ctx context.Context, ref photoRef) error {
+// viewTable is where the state of a photo's versions is kept: photos for Fotos, files
+// for the pictures of chats, which keep their thumbnail in the storage as well.
+func (ref photoRef) viewTable() (table, column string) {
+	if ref.chat {
+		return "files", "id"
+	}
+	return "photos", "file_id"
+}
+
+func (s *Server) viewState(ctx context.Context, ref photoRef) (int, error) {
+	table, column := ref.viewTable()
 	var state int
-	err := s.db.QueryRowContext(ctx, `SELECT view_ready FROM photos WHERE file_id = ?`, ref.id).Scan(&state)
+	err := s.db.QueryRowContext(ctx, `SELECT view_ready FROM `+table+` WHERE `+column+` = ?`, ref.id).Scan(&state)
+	return state, err
+}
+
+func (s *Server) setViewState(ctx context.Context, ref photoRef, state int) error {
+	table, column := ref.viewTable()
+	_, err := s.db.ExecContext(ctx, `UPDATE `+table+` SET view_ready = ? WHERE `+column+` = ?`, state, ref.id)
+	return err
+}
+
+// putStored keeps content under key, in place of what may be there.
+func (s *Server) putStored(ctx context.Context, key string, content []byte) error {
+	if err := s.files.Delete(ctx, key); err != nil {
+		return err
+	}
+	_, err := s.files.Put(ctx, key, bytes.NewReader(content), "image/jpeg")
+	return err
+}
+
+// makePhotoView makes the version of a photo for the screen, for a picture of a chat
+// also its thumbnail, and tells the circle; a photo that cannot be read is marked so,
+// and the thumbnail (of a chat picture the picture itself) stands in for it.
+func (s *Server) makePhotoView(ctx context.Context, ref photoRef) error {
+	state, err := s.viewState(ctx, ref)
 	if err != nil || state == viewReady {
 		// Deleted meanwhile, or made by someone else.
 		return nil
@@ -160,22 +199,27 @@ func (s *Server) makePhotoView(ctx context.Context, ref photoRef) error {
 	if err != nil {
 		return err
 	}
-	view, err := s.scalePhotoView(ctx, fileKey(ref.familyID, ref.id))
+	key := fileKey(ref.familyID, ref.id)
+	set, err := s.scalePhotoVersions(ctx, key)
 	release()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if err != nil {
-		if _, dbErr := s.db.ExecContext(ctx, `UPDATE photos SET view_ready = ? WHERE file_id = ?`, viewFailed, ref.id); dbErr != nil {
+		if dbErr := s.setViewState(ctx, ref, viewFailed); dbErr != nil {
 			return dbErr
 		}
 		return fmt.Errorf("Foto %s: %w", ref.id, err)
 	}
-	key := fileKey(ref.familyID, ref.id)
-	if _, err := s.files.Put(ctx, photoViewKey(key), bytes.NewReader(view), "image/jpeg"); err != nil {
+	if err := s.putStored(ctx, photoViewKey(key), set.view); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE photos SET view_ready = ? WHERE file_id = ?`, viewReady, ref.id); err != nil {
+	if ref.chat {
+		if err := s.putStored(ctx, photoThumbKey(key), set.thumb); err != nil {
+			return err
+		}
+	}
+	if err := s.setViewState(ctx, ref, viewReady); err != nil {
 		return err
 	}
 	for _, side := range oldPhotoViewSides {
@@ -185,82 +229,121 @@ func (s *Server) makePhotoView(ctx context.Context, ref photoRef) error {
 	return nil
 }
 
-func (s *Server) scalePhotoView(ctx context.Context, key string) ([]byte, error) {
+// scalePhotoVersions makes the thumbnail and the version for the screen of a stored
+// photo, which stays as it is.
+func (s *Server) scalePhotoVersions(ctx context.Context, key string) (photoSet, error) {
 	f, _, err := s.files.Get(ctx, key)
 	if err != nil {
-		return nil, err
+		return photoSet{}, err
 	}
 	data, err := io.ReadAll(f)
 	f.Close()
 	if err != nil {
-		return nil, err
+		return photoSet{}, err
 	}
-	return photoView(data, readExif(data).orientation)
+	return photoVersions(data, readExif(data).orientation, true)
+}
+
+// copyPhotoVersions copies the versions made of a photo to a copy of it, as when it is
+// sent into a chat; thumb is the thumbnail of a photo of Fotos, which is not stored as a
+// file. False if they are not all there, so the copy needs them made.
+func (s *Server) copyPhotoVersions(ctx context.Context, from, to string, thumb []byte) bool {
+	copyFile := func(fromKey, toKey string) bool {
+		f, _, err := s.files.Get(ctx, fromKey)
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		_, err = s.files.Put(ctx, toKey, f, "image/jpeg")
+		return err == nil
+	}
+	if !copyFile(photoViewKey(from), photoViewKey(to)) {
+		return false
+	}
+	if thumb != nil {
+		_, err := s.files.Put(ctx, photoThumbKey(to), bytes.NewReader(thumb), "image/jpeg")
+		return err == nil
+	}
+	return copyFile(photoThumbKey(from), photoThumbKey(to))
 }
 
 func (s *Server) photoViewJob() job {
 	return job{
 		name:  "photo-views",
-		title: "Anzeigebilder für Fotos",
-		description: fmt.Sprintf("Verkleinert Fotos ohne Anzeigebild einmalig auf %d Pixel an der langen Seite, eins nach dem anderen. "+
-			"Neue Fotos bekommen es schon beim Hochladen. Will jemand ein Foto ohne Anzeigebild ansehen, kommt es auch bei "+
-			"ausgeschaltetem Job sofort dran; bis dahin zeigt die App das Vorschaubild.", photoViewSide),
+		title: "Anzeigebilder für Fotos und Chat-Bilder",
+		description: fmt.Sprintf("Verkleinert Fotos und Bilder in Chats ohne Anzeigebild einmalig auf %d Pixel an der langen Seite "+
+			"(Chat-Bilder bekommen dabei auch ihr Vorschaubild), eins nach dem anderen. Neue bekommen es schon beim Hochladen. "+
+			"Will jemand ein Bild ohne Anzeigebild ansehen, kommt es auch bei ausgeschaltetem Job sofort dran.", photoViewSide),
 		every:       time.Hour,
 		onByDefault: true,
 		run:         s.makeMissingPhotoViews,
 	}
 }
 
-// makeMissingPhotoViews makes the version for the screen of every photo without, the
-// latest first, as they are the most likely to be looked at.
+// missingViews are the photos of Fotos the job must make versions of, then the
+// pictures of chats; the latest first, as they are the most likely to be looked at.
+const (
+	missingAlbumViews = `SELECT file_id AS id, family_id FROM photos WHERE view_ready = 0`
+	missingChatViews  = `SELECT id, family_id FROM files WHERE kind = 'photo' AND chat_message_id IS NOT NULL AND view_ready = 0`
+)
+
+// makeMissingPhotoViews makes the versions of every photo and chat picture without.
 func (s *Server) makeMissingPhotoViews(ctx context.Context, p *jobProgress) error {
-	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM photos WHERE view_ready = ?`, viewMissing).Scan(&total); err != nil {
-		return err
+	total := 0
+	for _, query := range []string{missingAlbumViews, missingChatViews} {
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+query+`) x`).Scan(&n); err != nil {
+			return err
+		}
+		total += n
 	}
 	p.setTotal(total)
 	var failed int
 	// Those the queue is making are left out, for the next round.
 	skip := map[string]bool{}
-	for {
-		rows, err := queryRows(ctx, s.db,
-			`SELECT file_id, family_id FROM photos WHERE view_ready = ? ORDER BY created_at DESC, file_id LIMIT 50`, viewMissing)
-		if err != nil {
-			return err
-		}
-		var todo []photoRef
-		for _, row := range rows {
-			if id := row["file_id"].(string); !skip[id] {
-				todo = append(todo, photoRef{familyID: row["family_id"].(string), id: id})
-			}
-		}
-		if len(todo) == 0 {
-			break
-		}
-		for _, ref := range todo {
-			if !jobPause(ctx, photoViewJobPause) {
-				return ctx.Err()
-			}
-			if !s.photoViews.claim(ref.id) {
-				skip[ref.id] = true
-				continue
-			}
-			err := s.makePhotoView(ctx, ref)
-			s.photoViews.release(ref.id)
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
+	for _, source := range []struct {
+		query string
+		chat  bool
+	}{{missingAlbumViews, false}, {missingChatViews, true}} {
+		for {
+			rows, err := queryRows(ctx, s.db, source.query+` ORDER BY created_at DESC, id LIMIT 50`)
 			if err != nil {
-				// Marked as failed, or a passing fault of the database or storage.
-				failed++
-				skip[ref.id] = true
-				s.logEntry("job photo-views", logScope{familyID: ref.familyID}, 0, err.Error())
+				return err
 			}
-			p.add(1)
+			var todo []photoRef
+			for _, row := range rows {
+				if id := row["id"].(string); !skip[id] {
+					todo = append(todo, photoRef{familyID: row["family_id"].(string), id: id, chat: source.chat})
+				}
+			}
+			if len(todo) == 0 {
+				break
+			}
+			for _, ref := range todo {
+				if !jobPause(ctx, photoViewJobPause) {
+					return ctx.Err()
+				}
+				if !s.photoViews.claim(ref.id) {
+					skip[ref.id] = true
+					continue
+				}
+				err := s.makePhotoView(ctx, ref)
+				s.photoViews.release(ref.id)
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err != nil {
+					// Marked as failed, or a passing fault of the database or storage.
+					failed++
+					skip[ref.id] = true
+					s.logEntry("job photo-views", logScope{familyID: ref.familyID}, 0, err.Error())
+				}
+				p.add(1)
+			}
 		}
 	}
 	if failed > 0 {
-		return fmt.Errorf("%d Fotos ließen sich nicht verkleinern, siehe Log", failed)
+		return fmt.Errorf("%d Bilder ließen sich nicht verkleinern, siehe Log", failed)
 	}
 	return nil
 }
@@ -268,7 +351,7 @@ func (s *Server) makeMissingPhotoViews(ctx context.Context, p *jobProgress) erro
 // deleteStored deletes a stored file and, for a photo, the versions made to show it.
 func (s *Server) deleteStored(ctx context.Context, key string) error {
 	err := s.files.Delete(ctx, key)
-	err = errors.Join(err, s.files.Delete(ctx, photoViewKey(key)))
+	err = errors.Join(err, s.files.Delete(ctx, photoViewKey(key)), s.files.Delete(ctx, photoThumbKey(key)))
 	for _, side := range oldPhotoViewSides {
 		err = errors.Join(err, s.files.Delete(ctx, key+"-view-"+strconv.Itoa(side)))
 	}

@@ -851,6 +851,7 @@ func (s *Server) forwardChatMessage(w http.ResponseWriter, r *http.Request, c re
 	type copied struct {
 		id, key string
 		file    map[string]any
+		ready   bool // for a picture: its versions are copied too
 	}
 	var copies []copied
 	kept := false
@@ -859,7 +860,7 @@ func (s *Server) forwardChatMessage(w http.ResponseWriter, r *http.Request, c re
 			return
 		}
 		for _, f := range copies {
-			s.files.Delete(context.WithoutCancel(ctx), f.key)
+			s.deleteStored(context.WithoutCancel(ctx), f.key)
 		}
 	}()
 	for _, f := range files {
@@ -874,7 +875,8 @@ func (s *Server) forwardChatMessage(w http.ResponseWriter, r *http.Request, c re
 		if err != nil {
 			return err
 		}
-		copies = append(copies, copied{id: id, key: key, file: f})
+		ready := f["kind"] == "photo" && s.copyPhotoVersions(ctx, fileKey(fromFamily, f["id"].(string)), key, nil)
+		copies = append(copies, copied{id: id, key: key, file: f, ready: ready})
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -887,8 +889,8 @@ func (s *Server) forwardChatMessage(w http.ResponseWriter, r *http.Request, c re
 	}
 	for _, f := range copies {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO files (id, family_id, kind, name, mime, size, uploaded_by, created_at, chat_message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			f.id, c.familyID, f.file["kind"], f.file["name"], f.file["mime"], f.file["size"], c.userID, now(), id); err != nil {
+			`INSERT INTO files (id, family_id, kind, name, mime, size, uploaded_by, created_at, chat_message_id, view_ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			f.id, c.familyID, f.file["kind"], f.file["name"], f.file["mime"], f.file["size"], c.userID, now(), id, viewStateOf(f.ready)); err != nil {
 			return err
 		}
 	}
@@ -896,6 +898,11 @@ func (s *Server) forwardChatMessage(w http.ResponseWriter, r *http.Request, c re
 		return err
 	}
 	kept = true
+	for _, f := range copies {
+		if f.file["kind"] == "photo" && !f.ready {
+			s.photoViews.request(photoRef{familyID: c.familyID, id: f.id, chat: true})
+		}
+	}
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 	return nil
 }
@@ -953,6 +960,12 @@ func (s *Server) uploadChatFile(w http.ResponseWriter, r *http.Request, c reqCtx
 		return err
 	}
 	defer up.discard()
+	state := viewMissing
+	if up.kind == "photo" {
+		if state, err = s.prepareChatPicture(ctx, c.familyID, &up); err != nil {
+			return err
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -963,8 +976,8 @@ func (s *Server) uploadChatFile(w http.ResponseWriter, r *http.Request, c reqCtx
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO files (id, family_id, kind, name, mime, size, uploaded_by, created_at, chat_message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		up.id, c.familyID, up.kind, up.name, up.mime, up.size, c.userID, now(), id); err != nil {
+		`INSERT INTO files (id, family_id, kind, name, mime, size, uploaded_by, created_at, chat_message_id, view_ready) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		up.id, c.familyID, up.kind, up.name, up.mime, up.size, c.userID, now(), id, state); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1043,9 +1056,17 @@ func (s *Server) sendPhotoToChat(w http.ResponseWriter, r *http.Request, c reqCt
 	kept := false
 	defer func() {
 		if !kept {
-			s.files.Delete(context.WithoutCancel(ctx), key)
+			s.deleteStored(context.WithoutCancel(ctx), key)
 		}
 	}()
+	// A photo of Fotos keeps its thumbnail in the table, a picture of a chat beside it.
+	var thumb []byte
+	if in.FromChatID == "" {
+		if err := s.db.QueryRowContext(ctx, `SELECT thumb FROM photos WHERE file_id = ?`, source).Scan(&thumb); err != nil {
+			return err
+		}
+	}
+	ready := s.copyPhotoVersions(ctx, fileKey(from.familyID, source), key, thumb)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1056,14 +1077,17 @@ func (s *Server) sendPhotoToChat(w http.ResponseWriter, r *http.Request, c reqCt
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO files (id, family_id, kind, name, mime, size, uploaded_by, created_at, chat_message_id) VALUES (?, ?, 'photo', ?, ?, ?, ?, ?, ?)`,
-		fileID, c.familyID, name, mime, size, c.userID, now(), id); err != nil {
+		`INSERT INTO files (id, family_id, kind, name, mime, size, uploaded_by, created_at, chat_message_id, view_ready) VALUES (?, ?, 'photo', ?, ?, ?, ?, ?, ?, ?)`,
+		fileID, c.familyID, name, mime, size, c.userID, now(), id, viewStateOf(ready)); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
 	kept = true
+	if !ready {
+		s.photoViews.request(photoRef{familyID: c.familyID, id: fileID, chat: true})
+	}
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "file_id": fileID})
 	return nil
 }

@@ -179,7 +179,9 @@ class _PhotoAlbumFormScreenState extends State<PhotoAlbumFormScreen> {
         },
         builder: (context, data) {
           final (members, categories) = data;
+          final own = members.cast<Map<String, dynamic>>().where((m) => m['id'] == creator).firstOrNull;
           final others = members.cast<Map<String, dynamic>>().where((m) => m['id'] != creator).toList();
+          final onlyCreator = !_everyone && _assignees.isEmpty && _visibility == 'participants';
           final concerned = _everyone ? others : others.where((m) => _assignees.contains(m['id'])).toList();
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
@@ -235,6 +237,20 @@ class _PhotoAlbumFormScreenState extends State<PhotoAlbumFormScreen> {
                                   }),
                                   key: const Key('album-form-everyone'),
                                 ),
+                                // Who created it is always in; alone, the album is theirs only.
+                                if (own != null)
+                                  _personTile(
+                                    own['name'] as String,
+                                    _avatar(own),
+                                    !_everyone,
+                                    () => setState(() {
+                                      if (!_everyone) return;
+                                      _everyone = false;
+                                      _assignees.clear();
+                                      _writers.clear();
+                                    }),
+                                    key: ValueKey('album-form-member-${own['id']}'),
+                                  ),
                                 for (final m in others)
                                   _personTile(
                                     m['name'] as String,
@@ -246,7 +262,14 @@ class _PhotoAlbumFormScreenState extends State<PhotoAlbumFormScreen> {
                               ],
                             ),
                             const SizedBox(height: 4),
-                            Text('Wer das Album anlegt, gehört immer dazu.', style: hint),
+                            Text(
+                              onlyCreator
+                                  ? (creator == session.userId
+                                        ? 'Nur für dich: andere sehen das Album nicht.'
+                                        : 'Nur für ${own?['name'] ?? 'wer es angelegt hat'}: andere sehen das Album nicht.')
+                                  : 'Wer das Album anlegt, gehört immer dazu.',
+                              style: hint,
+                            ),
                           ],
                         ),
                       ),

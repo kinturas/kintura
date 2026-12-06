@@ -5,7 +5,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image/image.dart' as img;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -15,6 +14,7 @@ import '../session.dart';
 import 'chat_form_screen.dart';
 import 'chat_picker_screen.dart';
 import 'event_edit_screen.dart' show PickedFile;
+import 'photos_screen.dart' show PhotoImage;
 import 'messages_screen.dart';
 
 /// The picture of who wrote a message, next to it, and the room between them.
@@ -32,18 +32,6 @@ Future<Uint8List> _picture(AppSession session, String path) =>
       _pictures.remove(path);
       throw e;
     });
-
-/// A picture shrunk for sending: at most 1600 pixels, as JPEG. Others, as animated
-/// GIFs, go as they are.
-Uint8List? _shrinkPicture(Uint8List bytes) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null || (decoded.numFrames > 1)) return null;
-  const max = 1600;
-  final image = decoded.width >= decoded.height
-      ? (decoded.width > max ? img.copyResize(decoded, width: max) : decoded)
-      : (decoded.height > max ? img.copyResize(decoded, height: max) : decoded);
-  return img.encodeJpg(image, quality: 85);
-}
 
 String _fileSize(num bytes) {
   if (bytes < 1024) return '$bytes B';
@@ -247,15 +235,10 @@ class _ChatScreenState extends State<ChatScreen> with LiveReload {
     setState(() => _uploading += files.length);
     try {
       for (final file in files) {
-        var name = file.name;
-        var bytes = file.bytes;
-        if (pictures) {
-          final smaller = await compute(_shrinkPicture, bytes);
-          if (smaller != null) {
-            bytes = smaller;
-            name = '${name.replaceFirst(RegExp(r'\.[^.]*$'), '')}.jpg';
-          }
-        }
+        // As they are: the server makes them small for showing, and keeps the picture
+        // itself for downloading.
+        final name = file.name;
+        final bytes = file.bytes;
         if (bytes.length > _maxUpload) {
           messenger.showSnackBar(SnackBar(content: Text('„${file.name}“ ist größer als 25 MB.')));
           continue;
@@ -374,6 +357,9 @@ class _ChatScreenState extends State<ChatScreen> with LiveReload {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => _PictureScreen(
+            familyId: widget.familyId,
+            chatId: widget.chatId,
+            fileId: file['id'] as String,
             path: '$_base/attachments/${file['id']}',
             name: file['name'] as String? ?? '',
             onDownload: () => _download(file),
@@ -574,7 +560,8 @@ class _ChatScreenState extends State<ChatScreen> with LiveReload {
         _Bubble(
           message: message,
           group: group,
-          base: _base,
+          familyId: widget.familyId,
+          chatId: widget.chatId,
           onMenu: (at) => _messageMenu(message, at),
           onReaction: _canWrite ? (emoji) => _react(message, emoji) : null,
           onOpenFile: _openFile,
@@ -732,7 +719,8 @@ class _Bubble extends StatelessWidget {
   const _Bubble({
     required this.message,
     required this.group,
-    required this.base,
+    required this.familyId,
+    required this.chatId,
     required this.onMenu,
     required this.onOpenFile,
     this.onReaction,
@@ -741,7 +729,8 @@ class _Bubble extends StatelessWidget {
 
   final Map<String, dynamic> message;
   final bool group;
-  final String base;
+  final String familyId;
+  final String chatId;
 
   /// Opens what to do with the message, where it was tapped.
   final void Function(Offset at) onMenu;
@@ -765,7 +754,6 @@ class _Bubble extends StatelessWidget {
     final body = message['body'] as String? ?? '';
     final at = DateTime.tryParse(message['created_at'] as String? ?? '')?.toLocal();
     final senderColor = message['sender_color'] as String? ?? '';
-    final session = SessionScope.of(context);
     final reactions = (message['reactions'] as List? ?? const []).cast<Map<String, dynamic>>();
     final reply = message['reply'] as Map<String, dynamic>?;
     final quiet = TextStyle(color: foreground.withValues(alpha: 0.7), fontStyle: FontStyle.italic);
@@ -846,16 +834,11 @@ class _Bubble extends StatelessWidget {
                                     minWidth: 120,
                                     minHeight: 80,
                                   ),
-                                  child: FutureBuilder<Uint8List>(
-                                    future: _picture(session, '$base/attachments/${file['id']}'),
-                                    builder: (context, snapshot) => snapshot.hasData
-                                        ? Image.memory(snapshot.data!, fit: BoxFit.cover)
-                                        : Container(
-                                            width: 200,
-                                            height: 150,
-                                            color: scheme.surfaceContainerHighest,
-                                            child: snapshot.hasError ? const Icon(Icons.broken_image_outlined) : null,
-                                          ),
+                                  child: PhotoImage(
+                                    familyId: familyId,
+                                    photoId: file['id'] as String,
+                                    chatId: chatId,
+                                    placeholderSize: const Size(200, 150),
                                   ),
                                 ),
                               ),
@@ -939,9 +922,22 @@ class _Bubble extends StatelessWidget {
 }
 
 /// A picture of a chat, large, to zoom and to save.
+/// A picture of a chat on the whole screen, the version the server made for it; the
+/// picture itself at [path] for sharing and downloading.
 class _PictureScreen extends StatelessWidget {
-  const _PictureScreen({required this.path, required this.name, required this.onDownload, required this.source});
+  const _PictureScreen({
+    required this.familyId,
+    required this.chatId,
+    required this.fileId,
+    required this.path,
+    required this.name,
+    required this.onDownload,
+    required this.source,
+  });
 
+  final String familyId;
+  final String chatId;
+  final String fileId;
   final String path;
   final String name;
   final VoidCallback onDownload;
@@ -959,21 +955,15 @@ class _PictureScreen extends StatelessWidget {
           IconButton(tooltip: 'Herunterladen', icon: const Icon(Icons.download), onPressed: onDownload),
           SendPictureButton(
             name: name.isEmpty ? 'bild.jpg' : name,
-            preview: FutureBuilder<Uint8List>(
-              future: _picture(session, path),
-              builder: (context, snapshot) =>
-                  snapshot.hasData ? Image.memory(snapshot.data!, fit: BoxFit.cover) : const SizedBox.shrink(),
-            ),
+            preview: PhotoImage(familyId: familyId, photoId: fileId, chatId: chatId),
             source: source,
             load: (_) => _picture(session, path),
           ),
         ],
       ),
-      body: FutureBuilder<Uint8List>(
-        future: _picture(session, path),
-        builder: (context, snapshot) => snapshot.hasData
-            ? InteractiveViewer(maxScale: 5, child: Center(child: Image.memory(snapshot.data!)))
-            : const Center(child: CircularProgressIndicator()),
+      body: InteractiveViewer(
+        maxScale: 5,
+        child: PhotoImage(familyId: familyId, photoId: fileId, chatId: chatId, full: true, fit: BoxFit.contain),
       ),
     );
   }

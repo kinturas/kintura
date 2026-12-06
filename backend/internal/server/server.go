@@ -365,6 +365,8 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("POST /api/families/{fid}/chats/{id}/attachments", s.member(s.uploadChatFile))
 	mux.Handle("POST /api/families/{fid}/chats/{id}/photos", s.member(s.sendPhotoToChat))
 	mux.Handle("GET /api/families/{fid}/chats/{id}/attachments/{fileId}", s.member(s.chatFileContent))
+	mux.Handle("GET /api/families/{fid}/chats/{id}/attachments/{fileId}/thumb", s.member(s.chatPictureThumb))
+	mux.Handle("GET /api/families/{fid}/chats/{id}/attachments/{fileId}/display", s.member(s.chatPictureDisplay))
 	mux.Handle("POST /api/families/{fid}/chats/{id}/attachments/{fileId}/link", s.member(s.chatFileLink))
 
 	mux.Handle("GET /api/families/{fid}/special-days", s.member(s.listSpecialDays))

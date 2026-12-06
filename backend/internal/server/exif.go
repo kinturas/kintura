@@ -307,16 +307,6 @@ func photoThumbnail(data []byte, orientation int) (thumb []byte, width, height i
 	return thumb, width, height, err
 }
 
-// photoView makes the JPEG to show a photo on a screen, upright, its long side at most
-// photoViewSide; a smaller photo keeps its size.
-func photoView(data []byte, orientation int) ([]byte, error) {
-	img, err := decodePhoto(data)
-	if err != nil {
-		return nil, err
-	}
-	return viewOf(img, orientation)
-}
-
 // photoSet is what is kept of a photo: the thumbnail, the version for the screen and,
 // unless nil, a smaller photo in place of the one uploaded (see photoVersions).
 type photoSet struct {
@@ -325,7 +315,7 @@ type photoSet struct {
 }
 
 // photoVersions makes the thumbnail and the version for the screen from one decoding,
-// which takes most of the time; see photoThumbnail and photoView. Unless keepOriginal,
+// which takes most of the time; see photoThumbnail. Unless keepOriginal,
 // a photo whose long side is over photoOriginalSide is kept that large as a JPEG, with
 // its EXIF block, so it still tells when and where it was taken and how it stands.
 func photoVersions(data []byte, orientation int, keepOriginal bool) (photoSet, error) {

@@ -471,13 +471,17 @@ void main() {
       addTearDown(() => sharePicture = realShare);
       await tester.tap(find.text('Urlaub'));
       await tester.pumpAndSettle();
+      // In the message small, opened as large as the screen; the picture itself only to share.
+      expect(backend.chatFileReads, ['attachments/b1/thumb']);
       await tester.tap(find.byKey(const ValueKey('chat-picture-b1')));
       await tester.pumpAndSettle();
+      expect(backend.chatFileReads, ['attachments/b1/thumb', 'attachments/b1/display']);
 
       await tester.tap(find.byKey(const Key('photo-send')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('photo-share')));
       await tester.pumpAndSettle();
+      expect(backend.chatFileReads.last, 'attachments/b1');
       expect(shared.single.fileNameOverrides, ['strand.png']);
       expect(shared.single.files!.single.mimeType, 'image/png');
 

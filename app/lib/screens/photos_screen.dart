@@ -24,10 +24,13 @@ const _familyKey = '_family';
 String _photosPath(String familyId) => '/api/families/$familyId/photos';
 
 /// A photo from the cache or the server: the thumbnail, or [full] the version for whole
-/// screens, which the server makes once, its long side 1600 pixels. Only the download
-/// gives the photo itself. Throws [PhotoPending] while the server has yet to make it.
-Future<Uint8List> _loadPhoto(ApiClient api, String familyId, String photoId, {bool full = false}) {
-  final path = '${_photosPath(familyId)}/images/$photoId';
+/// screens, which the server makes once, its long side 1600 pixels. With [chatId] it is
+/// a picture of that chat. Only the download gives the photo itself. Throws
+/// [PhotoPending] while the server has yet to make it.
+Future<Uint8List> _loadPhoto(ApiClient api, String familyId, String photoId, {bool full = false, String? chatId}) {
+  final path = chatId == null
+      ? '${_photosPath(familyId)}/images/$photoId'
+      : '/api/families/$familyId/chats/$chatId/attachments/$photoId';
   return full
       ? photoCache.load(api, '${familyId}_${photoId}_display', '$path/display')
       : photoCache.load(api, '${familyId}_${photoId}_thumb', '$path/thumb');
@@ -39,20 +42,27 @@ DateTime? _takenAt(Map<String, dynamic> photo) {
   return taken != null && taken.isUtc ? taken.toLocal() : taken;
 }
 
-/// The photo of a circle, small for grids or, [full], as large as the screen.
+/// The photo of a circle, small for grids or, [full], as large as the screen; with
+/// [chatId] a picture of that chat.
 class PhotoImage extends StatefulWidget {
   const PhotoImage({
     super.key,
     required this.familyId,
     required this.photoId,
+    this.chatId,
     this.full = false,
     this.fit = BoxFit.cover,
+    this.placeholderSize,
   });
 
   final String familyId;
   final String photoId;
+  final String? chatId;
   final bool full;
   final BoxFit fit;
+
+  /// How large the thumbnail is while it is not there yet; else as large as it may be.
+  final Size? placeholderSize;
 
   @override
   State<PhotoImage> createState() => _PhotoImageState();
@@ -61,8 +71,8 @@ class PhotoImage extends StatefulWidget {
 class _PhotoImageState extends State<PhotoImage> {
   Future<Uint8List>? _bytes;
 
-  /// While the server makes the large version: its message that it is there, and
-  /// asking again now and then in case the message does not come.
+  /// While the server makes the version: its message that it is there, and asking
+  /// again now and then in case the message does not come.
   StreamSubscription<LiveEvent>? _ready;
   Timer? _retry;
   int _tries = 0;
@@ -76,9 +86,14 @@ class _PhotoImageState extends State<PhotoImage> {
   }
 
   void _load() {
-    final loading = _loadPhoto(SessionScope.of(context).api, widget.familyId, widget.photoId, full: widget.full);
+    final loading = _loadPhoto(
+      SessionScope.of(context).api,
+      widget.familyId,
+      widget.photoId,
+      full: widget.full,
+      chatId: widget.chatId,
+    );
     _bytes = loading;
-    if (!widget.full) return;
     loading.then(
       (_) => _stopWaiting(),
       onError: (Object error) {
@@ -113,26 +128,30 @@ class _PhotoImageState extends State<PhotoImage> {
     super.dispose();
   }
 
-  /// The thumbnail, mostly at hand already, until the large one is there.
-  Widget _thumbnailWaiting() => Stack(
-    fit: StackFit.expand,
-    children: [
-      PhotoImage(familyId: widget.familyId, photoId: widget.photoId, fit: widget.fit),
-      const Center(child: CircularProgressIndicator()),
-    ],
-  );
+  /// Until the large one is there, the thumbnail, mostly at hand already.
+  Widget _waiting() {
+    if (!widget.full) {
+      final box = ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+      final size = widget.placeholderSize;
+      return size == null ? box : SizedBox.fromSize(size: size, child: box);
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PhotoImage(familyId: widget.familyId, photoId: widget.photoId, chatId: widget.chatId, fit: widget.fit),
+        const Center(child: CircularProgressIndicator()),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: _bytes,
     builder: (context, snapshot) {
-      if (snapshot.error is PhotoPending) return _thumbnailWaiting();
+      if (snapshot.error is PhotoPending) return _waiting();
       if (snapshot.hasError) return const Center(child: Icon(Icons.broken_image_outlined));
       final bytes = snapshot.data;
-      if (bytes == null) {
-        if (!widget.full) return ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
-        return _thumbnailWaiting();
-      }
+      if (bytes == null) return _waiting();
       return Image.memory(
         bytes,
         fit: widget.fit,

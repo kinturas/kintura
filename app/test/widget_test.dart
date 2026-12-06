@@ -173,6 +173,9 @@ class FakeBackend {
 
   /// Photos whose large version the server has yet to make: it answers 202 with nothing.
   final pendingDisplays = <String>{};
+
+  /// Every file of a chat loaded, as its path below the chat.
+  final chatFileReads = <String>[];
   int _photoCount = 0;
 
   /// A 1×1 PNG, for every photo.
@@ -698,6 +701,7 @@ class FakeBackend {
             }
             response = null;
           case ('GET', final file) when file.startsWith('attachments/'):
+            chatFileReads.add(file);
             return http.Response.bytes(_png, 200, headers: {'content-type': 'image/png'});
           case ('POST', 'attachments'):
             uploads.add(path);
